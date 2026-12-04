@@ -6,6 +6,7 @@ import re
 class DeviceRegister(BaseModel):
     """Model for registering a new device."""
     device_id: str = Field(..., min_length=1, max_length=50, description="Unique device identifier")
+    name: str = Field(..., min_length=1, max_length=100, description="Device name")
     device_type: Literal["router", "switch", "server"] = Field(..., description="Type of device")
     ipv4_address: str = Field(..., description="IPv4 address of the device")
     
@@ -32,6 +33,7 @@ class DeviceStatusUpdate(BaseModel):
 class Device(BaseModel):
     """Model representing a device in the system."""
     device_id: str
+    name: str
     device_type: str
     ipv4_address: str
     status: str

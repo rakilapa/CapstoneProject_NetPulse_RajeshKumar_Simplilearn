@@ -28,6 +28,7 @@ class SQLAlchemyDeviceRepository:
         # Create ORM instance
         db_device = DeviceORM(
             device_id=device.device_id,
+            name=device.name,
             device_type=device.device_type,
             ipv4_address=device.ipv4_address,
             status=device.status
@@ -40,6 +41,7 @@ class SQLAlchemyDeviceRepository:
         # Convert back to Pydantic model
         return Device(
             device_id=db_device.device_id,
+            name=db_device.name,
             device_type=db_device.device_type,
             ipv4_address=db_device.ipv4_address,
             status=db_device.status
@@ -56,6 +58,7 @@ class SQLAlchemyDeviceRepository:
         
         return Device(
             device_id=db_device.device_id,
+            name=db_device.name,
             device_type=db_device.device_type,
             ipv4_address=db_device.ipv4_address,
             status=db_device.status
@@ -76,6 +79,7 @@ class SQLAlchemyDeviceRepository:
         
         return Device(
             device_id=db_device.device_id,
+            name=db_device.name,
             device_type=db_device.device_type,
             ipv4_address=db_device.ipv4_address,
             status=db_device.status
@@ -88,6 +92,73 @@ class SQLAlchemyDeviceRepository:
         return [
             Device(
                 device_id=db_device.device_id,
+                name=db_device.name,
+                device_type=db_device.device_type,
+                ipv4_address=db_device.ipv4_address,
+                status=db_device.status
+            )
+            for db_device in db_devices
+        ]
+    
+    def get_devices_filtered(self, status: Optional[str] = None, device_type: Optional[str] = None, 
+                            search: Optional[str] = None, limit: Optional[int] = None, 
+                            offset: int = 0, default_page_size: int = 50) -> list:
+        """Get devices with optional filtering, searching and pagination.
+        
+        Args:
+            status: Filter by device status (online/offline)
+            device_type: Filter by device type (router/switch/server)
+            search: Search by device name or ID (case-insensitive substring match)
+            limit: Max number of results (1-100)
+            offset: Number of results to skip (0+)
+            default_page_size: Default limit if only offset is provided
+        
+        Returns:
+            List of matching Device models
+        
+        Raises:
+            ValueError: If limit is 0, > 100, or offset is negative
+        """
+        # Validate limit and offset
+        if limit is not None:
+            if limit == 0 or limit > 100:
+                raise ValueError("limit must be between 1 and 100")
+        if offset < 0:
+            raise ValueError("offset must be non-negative")
+        
+        # Build query
+        query = self.db.query(DeviceORM)
+        
+        # Apply filters
+        if status:
+            query = query.filter(DeviceORM.status == status)
+        if device_type:
+            query = query.filter(DeviceORM.device_type == device_type)
+        if search:
+            # Search in device_id and name (case-insensitive)
+            search_pattern = f"%{search}%"
+            query = query.filter(
+                (DeviceORM.device_id.ilike(search_pattern)) |
+                (DeviceORM.name.ilike(search_pattern))
+            )
+        
+        # Sort by device_id
+        query = query.order_by(DeviceORM.device_id)
+        
+        # Apply pagination
+        if limit is not None:
+            # If limit is specified, use it with offset
+            query = query.offset(offset).limit(limit)
+        elif offset > 0:
+            # If only offset is specified, use default page size
+            query = query.offset(offset).limit(default_page_size)
+        
+        # Execute query and convert to Pydantic models
+        db_devices = query.all()
+        return [
+            Device(
+                device_id=db_device.device_id,
+                name=db_device.name,
                 device_type=db_device.device_type,
                 ipv4_address=db_device.ipv4_address,
                 status=db_device.status

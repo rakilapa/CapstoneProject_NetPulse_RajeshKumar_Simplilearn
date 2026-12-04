@@ -112,6 +112,7 @@ class TestStructuredLogging:
             "/devices",
             json={
                 "device_id": "TEST-REG-1",
+                "name": "Test Register 1",
                 "device_type": "router",
                 "ipv4_address": "10.0.0.1"
             }
@@ -160,6 +161,7 @@ class TestRequestIDCorrelation:
             "/devices",
             json={
                 "device_id": "TEST-TRACE-1",
+                "name": "Test Trace 1",
                 "device_type": "router",
                 "ipv4_address": "10.0.0.1"
             },
@@ -252,6 +254,7 @@ class TestPersistenceWithLogging:
             "/devices",
             json={
                 "device_id": "TEST-PERSIST-1",
+                "name": "Test Persist 1",
                 "device_type": "switch",
                 "ipv4_address": "10.0.0.2"
             }
@@ -283,6 +286,7 @@ class TestPersistenceWithLogging:
             "/devices",
             json={
                 "device_id": "TEST-ALERT-1",
+                "name": "Test Alert 1",
                 "device_type": "server",
                 "ipv4_address": "10.0.0.3"
             }

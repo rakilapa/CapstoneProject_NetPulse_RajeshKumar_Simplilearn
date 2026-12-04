@@ -1,7 +1,7 @@
 """Routes for NetPulse API - Using dependency injection for database session."""
 
 import structlog
-from fastapi import APIRouter, HTTPException, status, Depends
+from fastapi import APIRouter, HTTPException, status, Depends, Query
 from sqlalchemy.orm import Session
 from app.models import DeviceRegister, DeviceStatusUpdate, Device, Alert, DeviceSummary, ProbeResult
 from app.service import DeviceService
@@ -55,12 +55,40 @@ async def get_devices_summary(db: Session = Depends(get_db)):
 
 
 @router.get("/devices", response_model=list[Device], tags=["Devices"])
-async def list_devices(db: Session = Depends(get_db)):
-    """List all registered devices."""
+async def list_devices(
+    device_status: str = Query(None, alias="status"),
+    device_type: str = Query(None),
+    search: str = Query(None),
+    limit: int = Query(None),
+    offset: int = Query(0),
+    db: Session = Depends(get_db)
+):
+    """List all registered devices with optional filtering and pagination.
+    
+    Query parameters:
+    - device_status: Filter by device status (online/offline)
+    - device_type: Filter by device type (router/switch/server)
+    - search: Search by device name or ID (substring, case-insensitive)
+    - limit: Max results (1-100); default is all matches
+    - offset: Skip this many results (0+)
+    
+    Returns: JSON list of matching devices, sorted by device_id
+    """
     repository = SQLAlchemyDeviceRepository(db)
     service = DeviceService(repository)
-    devices = service.get_all_devices()
-    return devices
+    try:
+        devices = repository.get_devices_filtered(
+            status=device_status,
+            device_type=device_type,
+            search=search,
+            limit=limit,
+            offset=offset
+        )
+        logger.info("list_devices_called", filters={"status": device_status, "device_type": device_type, "search": search}, result_count=len(devices))
+        return devices
+    except ValueError as e:
+        logger.warning("list_devices_invalid_params", error=str(e))
+        raise HTTPException(status_code=422, detail=str(e))
 
 
 @router.get("/devices/{device_id}", response_model=Device, tags=["Devices"])
