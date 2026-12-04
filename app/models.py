@@ -1,0 +1,45 @@
+from pydantic import BaseModel, Field, field_validator
+from typing import Literal
+import re
+
+
+class DeviceRegister(BaseModel):
+    """Model for registering a new device."""
+    device_id: str = Field(..., min_length=1, max_length=50, description="Unique device identifier")
+    device_type: Literal["router", "switch", "server"] = Field(..., description="Type of device")
+    ipv4_address: str = Field(..., description="IPv4 address of the device")
+    
+    @field_validator("ipv4_address")
+    @classmethod
+    def validate_ipv4(cls, v: str) -> str:
+        # Simple IPv4 validation using regex
+        ipv4_pattern = r"^(\d{1,3}\.){3}\d{1,3}$"
+        if not re.match(ipv4_pattern, v):
+            raise ValueError("Invalid IPv4 format")
+        # Validate each octet is 0-255
+        octets = v.split(".")
+        for octet in octets:
+            if not (0 <= int(octet) <= 255):
+                raise ValueError("IPv4 octets must be between 0 and 255")
+        return v
+
+
+class DeviceStatusUpdate(BaseModel):
+    """Model for updating device status."""
+    status: Literal["online", "offline"] = Field(..., description="New status of the device")
+
+
+class Device(BaseModel):
+    """Model representing a device in the system."""
+    device_id: str
+    device_type: str
+    ipv4_address: str
+    status: str
+
+
+class Alert(BaseModel):
+    """Model representing an alert."""
+    device_id: str
+    alert_type: str
+    message: str
+    timestamp: str
