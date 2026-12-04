@@ -60,7 +60,6 @@ class TestSQLiteCRUD:
         """Test creating a device persists to database."""
         device = Device(
             device_id="TEST-RTR-1",
-            name="Test Router 1",
             device_type="router",
             ipv4_address="10.0.0.1",
             status="online"
@@ -69,7 +68,6 @@ class TestSQLiteCRUD:
         result = repository.add_device(device)
         
         assert result.device_id == "TEST-RTR-1"
-        assert result.name == "Test Router 1"
         assert result.device_type == "router"
         assert result.status == "online"
     
@@ -77,7 +75,6 @@ class TestSQLiteCRUD:
         """Test reading a device from database."""
         device = Device(
             device_id="TEST-SWI-1",
-            name="Test Switch 1",
             device_type="switch",
             ipv4_address="10.0.0.2",
             status="online"
@@ -88,14 +85,12 @@ class TestSQLiteCRUD:
         
         assert result is not None
         assert result.device_id == "TEST-SWI-1"
-        assert result.name == "Test Switch 1"
         assert result.device_type == "switch"
     
     def test_update_device_status(self, repository):
         """Test updating device status in database."""
         device = Device(
             device_id="TEST-RTR-2",
-            name="Test Router 2",
             device_type="router",
             ipv4_address="10.0.0.3",
             status="online"
@@ -114,7 +109,6 @@ class TestSQLiteCRUD:
         """Test deleting devices (via direct query as repository doesn't have delete)."""
         device = Device(
             device_id="TEST-DEL-1",
-            name="Test Delete 1",
             device_type="firewall",
             ipv4_address="10.0.0.4",
             status="online"
@@ -133,9 +127,9 @@ class TestSQLiteCRUD:
     def test_get_all_devices(self, repository):
         """Test retrieving all devices from database."""
         devices = [
-            Device(device_id="TEST-R1", name="Router 1", device_type="router", ipv4_address="10.0.0.1", status="online"),
-            Device(device_id="TEST-S1", name="Switch 1", device_type="switch", ipv4_address="10.0.0.2", status="online"),
-            Device(device_id="TEST-F1", name="Firewall 1", device_type="firewall", ipv4_address="10.0.0.3", status="offline"),
+            Device(device_id="TEST-R1", device_type="router", ipv4_address="10.0.0.1", status="online"),
+            Device(device_id="TEST-S1", device_type="switch", ipv4_address="10.0.0.2", status="online"),
+            Device(device_id="TEST-F1", device_type="firewall", ipv4_address="10.0.0.3", status="offline"),
         ]
         
         for device in devices:
@@ -190,7 +184,7 @@ class TestSQLiteTransactions:
     def test_device_status_update_creates_alert_atomically(self, service_with_alerts):
         """Test that status update and alert creation are atomic."""
         # Register device
-        device_reg = DeviceRegister(device_id="TEST-TXN-1", name="Test TXN 1", device_type="router", ipv4_address="10.0.0.1")
+        device_reg = DeviceRegister(device_id="TEST-TXN-1", device_type="router", ipv4_address="10.0.0.1")
         service_with_alerts.register_device(device_reg)
         
         # Update status to offline - should create alert
@@ -206,7 +200,7 @@ class TestSQLiteTransactions:
     def test_duplicate_alert_prevention(self, service_with_alerts):
         """Test that duplicate offline alerts are not created."""
         # Register and go offline
-        device_reg = DeviceRegister(device_id="TEST-DUP-1", name="Test DUP 1", device_type="router", ipv4_address="10.0.0.1")
+        device_reg = DeviceRegister(device_id="TEST-DUP-1", device_type="router", ipv4_address="10.0.0.1")
         service_with_alerts.register_device(device_reg)
         
         # First offline transition
@@ -227,7 +221,7 @@ class TestSQLiteTransactions:
     
     def test_online_to_offline_creates_alert(self, service_with_alerts):
         """Test alert is only created on online->offline transition."""
-        device_reg = DeviceRegister(device_id="TEST-ALERT-1", name="Test Alert 1", device_type="router", ipv4_address="10.0.0.1")
+        device_reg = DeviceRegister(device_id="TEST-ALERT-1", device_type="router", ipv4_address="10.0.0.1")
         device = service_with_alerts.register_device(device_reg)
         
         # Device starts online, change to offline
@@ -244,7 +238,7 @@ class TestSQLiteTransactions:
     
     def test_online_to_online_no_alert(self, service_with_alerts):
         """Test no alert when staying online."""
-        device_reg = DeviceRegister(device_id="TEST-NO-ALERT-1", name="Test No Alert 1", device_type="router", ipv4_address="10.0.0.1")
+        device_reg = DeviceRegister(device_id="TEST-NO-ALERT-1", device_type="router", ipv4_address="10.0.0.1")
         service_with_alerts.register_device(device_reg)
         
         # Already online, update to online
@@ -260,7 +254,7 @@ class TestSQLitePersistence:
     
     def test_device_persists_across_queries(self, repository):
         """Test device data persists in database across multiple queries."""
-        device = Device(device_id="TEST-PERSIST-1", name="Test Persist 1", device_type="router", ipv4_address="10.0.0.1", status="online")
+        device = Device(device_id="TEST-PERSIST-1", device_type="router", ipv4_address="10.0.0.1", status="online")
         repository.add_device(device)
         
         # First query
@@ -302,7 +296,7 @@ class TestErrorHandling:
     
     def test_duplicate_device_raises_error(self, repository):
         """Test that adding duplicate device raises ValueError."""
-        device = Device(device_id="TEST-DUP", name="Test DUP", device_type="router", ipv4_address="10.0.0.1", status="online")
+        device = Device(device_id="TEST-DUP", device_type="router", ipv4_address="10.0.0.1", status="online")
         repository.add_device(device)
         
         with pytest.raises(ValueError, match="already exists"):

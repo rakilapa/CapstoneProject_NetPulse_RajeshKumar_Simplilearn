@@ -27,7 +27,6 @@ class DeviceORM(Base):
     __tablename__ = "devices"
     
     device_id = Column(String(50), primary_key=True, index=True)
-    name = Column(String(100), nullable=True)
     device_type = Column(String(20), nullable=False)
     ipv4_address = Column(String(15), nullable=False)
     status = Column(String(20), nullable=False, default="online")

@@ -18,7 +18,6 @@ class DeviceService:
         """Register a new device in the system."""
         device = Device(
             device_id=device_register.device_id,
-            name=device_register.name,
             device_type=device_register.device_type,
             ipv4_address=device_register.ipv4_address,
             status="online"
