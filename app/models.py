@@ -6,6 +6,7 @@ import re
 class DeviceRegister(BaseModel):
     """Model for registering a new device."""
     device_id: str = Field(..., min_length=1, max_length=50, description="Unique device identifier")
+    name: str | None = Field(default=None, min_length=1, max_length=100, description="Device name")
     device_type: Literal["router", "switch", "server"] = Field(..., description="Type of device")
     ipv4_address: str = Field(..., description="IPv4 address of the device")
     
@@ -35,6 +36,7 @@ class Device(BaseModel):
     device_type: str
     ipv4_address: str
     status: str
+    name: str = ""
 
 
 class Alert(BaseModel):
@@ -59,3 +61,47 @@ class ProbeResult(BaseModel):
     status: str = Field(..., description="Current status of the device (simulated)")
     response_time_ms: float = Field(..., description="Simulated response time in milliseconds")
     reachable: bool = Field(..., description="Whether the device is reachable (simulated)")
+
+
+class DeviceAnalyticsSummary(BaseModel):
+    """Fleet totals and repeated-alert count."""
+    total_devices: int
+    online_devices: int
+    offline_devices: int
+    total_alerts: int
+    repeated_alert_device_count: int
+
+
+class DeviceTypeAnalytics(BaseModel):
+    """Device count grouped by type and status."""
+    device_type: str
+    total_devices: int
+    online_count: int
+    offline_count: int
+
+
+class DeviceAlertAnalytics(BaseModel):
+    """Alert count and latest alert timestamp for one device."""
+    device_id: str
+    device_name: str
+    alert_count: int
+    latest_alert_at: str | None
+
+
+class LatestDeviceAlert(BaseModel):
+    """An alert enriched with its device name."""
+    id: str
+    device_id: str
+    device_name: str
+    alert_type: str
+    message: str
+    timestamp: str
+
+
+class DeviceAnalytics(BaseModel):
+    """Read-only analytics returned by the device analytics endpoint."""
+    summary: DeviceAnalyticsSummary
+    devices_by_type: list[DeviceTypeAnalytics]
+    alert_counts_by_device: list[DeviceAlertAnalytics]
+    repeated_alert_devices: list[DeviceAlertAnalytics]
+    latest_alerts: list[LatestDeviceAlert]

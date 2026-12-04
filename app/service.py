@@ -20,7 +20,8 @@ class DeviceService:
             device_id=device_register.device_id,
             device_type=device_register.device_type,
             ipv4_address=device_register.ipv4_address,
-            status="online"
+            status="online",
+            name=device_register.name or device_register.device_id,
         )
         return self.repository.add_device(device)
     
@@ -28,9 +29,22 @@ class DeviceService:
         """Retrieve a device by ID."""
         return self.repository.get_device(device_id)
     
-    def get_all_devices(self) -> list:
-        """Get all registered devices."""
-        return self.repository.get_all_devices()
+    def get_all_devices(
+        self,
+        status: Optional[str] = None,
+        device_type: Optional[str] = None,
+        search: Optional[str] = None,
+        limit: Optional[int] = None,
+        offset: int = 0,
+    ) -> list[Device]:
+        """Get registered devices matching optional filters and pagination."""
+        return self.repository.get_all_devices(
+            status=status,
+            device_type=device_type,
+            search=search,
+            limit=limit,
+            offset=offset,
+        )
     
     def update_device_status(self, device_id: str, status_update: DeviceStatusUpdate) -> Device:
         """Update device status and trigger alert logic if transitioning to offline."""

@@ -1,15 +1,24 @@
 """Routes for NetPulse API - Using dependency injection for database session."""
 
 import structlog
-from fastapi import APIRouter, HTTPException, status, Depends
+from fastapi import APIRouter, HTTPException, status, Depends, Query
 from sqlalchemy.orm import Session
-from app.models import DeviceRegister, DeviceStatusUpdate, Device, Alert, DeviceSummary, ProbeResult
+from app.models import (
+    Alert,
+    Device,
+    DeviceAnalytics,
+    DeviceRegister,
+    DeviceStatusUpdate,
+    DeviceSummary,
+    ProbeResult,
+)
 from app.service import DeviceService
 from app.sql_repository import SQLAlchemyDeviceRepository
 from app.database import get_db
 
 router = APIRouter()
 logger = structlog.get_logger(__name__)
+DEFAULT_PAGE_SIZE = 20
 
 
 def get_service(db: Session = Depends(get_db)) -> DeviceService:
@@ -55,12 +64,44 @@ async def get_devices_summary(db: Session = Depends(get_db)):
 
 
 @router.get("/devices", response_model=list[Device], tags=["Devices"])
-async def list_devices(db: Session = Depends(get_db)):
-    """List all registered devices."""
+async def list_devices(
+    status_filter: str | None = Query(default=None, alias="status"),
+    device_type: str | None = None,
+    search: str | None = None,
+    limit: int | None = Query(default=None, ge=1, le=100),
+    offset: int | None = Query(default=None, ge=0),
+    db: Session = Depends(get_db),
+):
+    """List registered devices with optional filtering and pagination."""
     repository = SQLAlchemyDeviceRepository(db)
     service = DeviceService(repository)
-    devices = service.get_all_devices()
+    effective_limit = limit
+    if offset is not None and effective_limit is None:
+        effective_limit = DEFAULT_PAGE_SIZE
+    devices = service.get_all_devices(
+        status=status_filter,
+        device_type=device_type,
+        search=search,
+        limit=effective_limit,
+        offset=offset or 0,
+    )
     return devices
+
+
+@router.get(
+    "/analytics/devices",
+    response_model=DeviceAnalytics,
+    tags=["Analytics"],
+)
+async def get_device_analytics(db: Session = Depends(get_db)):
+    """Get read-only device and alert analytics."""
+    analytics = SQLAlchemyDeviceRepository(db).get_device_analytics()
+    logger.info(
+        "device_analytics_retrieved",
+        total_devices=analytics.summary.total_devices,
+        total_alerts=analytics.summary.total_alerts,
+    )
+    return analytics
 
 
 @router.get("/devices/{device_id}", response_model=Device, tags=["Devices"])

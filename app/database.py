@@ -1,6 +1,6 @@
 """Database configuration and ORM models for NetPulse."""
 
-from sqlalchemy import create_engine, Column, String, DateTime
+from sqlalchemy import create_engine, Column, String, DateTime, Index, inspect, text
 from sqlalchemy.orm import declarative_base, sessionmaker
 import os
 from datetime import datetime, timezone
@@ -27,6 +27,7 @@ class DeviceORM(Base):
     __tablename__ = "devices"
     
     device_id = Column(String(50), primary_key=True, index=True)
+    name = Column(String(100), nullable=False, default="", server_default="")
     device_type = Column(String(20), nullable=False)
     ipv4_address = Column(String(15), nullable=False)
     status = Column(String(20), nullable=False, default="online")
@@ -46,9 +47,25 @@ class AlertORM(Base):
     created_at = Column(DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
 
 
+LATEST_ALERTS_INDEX = Index(
+    "ix_alerts_latest",
+    AlertORM.timestamp.desc(),
+    AlertORM.created_at.desc(),
+    AlertORM.id.desc(),
+)
+
+
 def init_db():
     """Initialize database tables."""
     Base.metadata.create_all(bind=engine)
+    LATEST_ALERTS_INDEX.create(bind=engine, checkfirst=True)
+    columns = {column["name"] for column in inspect(engine).get_columns("devices")}
+    if "name" not in columns:
+        with engine.begin() as connection:
+            connection.execute(
+                text("ALTER TABLE devices ADD COLUMN name VARCHAR(100) NOT NULL DEFAULT ''")
+            )
+            connection.execute(text("UPDATE devices SET name = device_id WHERE name = ''"))
 
 
 def get_db():

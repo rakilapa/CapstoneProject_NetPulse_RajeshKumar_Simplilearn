@@ -7,6 +7,7 @@ __pycache__/
 env/
 venv/
 ENV/
+.venv/
 *.egg-info/
 dist/
 build/
@@ -17,6 +18,10 @@ build/
 *.swp
 *.swo
 *~
+
+# Node
+node_modules/
+frontend/dist/
 
 # SQLite Database (should not be committed - persists across restarts)
 netpulse.db

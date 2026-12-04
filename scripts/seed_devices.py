@@ -14,9 +14,6 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from sqlalchemy.orm import Session
 from app.database import SessionLocal, DeviceORM, init_db
-from datetime import datetime, timezone
-
-
 # Demo dataset: 15 devices
 DEMO_DEVICES = [
     {"device_id": "CISCO-CORE-01", "name": "Cisco-Core-Router-01", "device_type": "router", "ipv4_address": "192.168.60.11", "status": "online"},
@@ -55,10 +52,11 @@ def seed_devices():
         skipped = 0
         
         for device_data in DEMO_DEVICES:
-            # Check if device already exists by device_id or name
+            # Match demo records by stable identifiers without touching other records.
             existing = db.query(DeviceORM).filter(
                 (DeviceORM.device_id == device_data["device_id"]) |
-                (DeviceORM.name == device_data["name"])
+                (DeviceORM.name == device_data["name"]) |
+                (DeviceORM.ipv4_address == device_data["ipv4_address"])
             ).first()
             
             if existing:
@@ -73,8 +71,6 @@ def seed_devices():
                 device_type=device_data["device_type"],
                 ipv4_address=device_data["ipv4_address"],
                 status=device_data["status"],
-                created_at=datetime.now(timezone.utc),
-                updated_at=datetime.now(timezone.utc)
             )
             db.add(db_device)
             inserted += 1

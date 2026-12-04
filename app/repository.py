@@ -13,7 +13,14 @@ class DeviceRepository(Protocol):
         """Retrieve a device by ID."""
         ...
     
-    def get_all_devices(self) -> List[Device]:
+    def get_all_devices(
+        self,
+        status: Optional[str] = None,
+        device_type: Optional[str] = None,
+        search: Optional[str] = None,
+        limit: Optional[int] = None,
+        offset: int = 0,
+    ) -> List[Device]:
         """Retrieve all devices."""
         ...
     
@@ -48,9 +55,33 @@ class InMemoryDeviceRepository:
         """Retrieve a device by ID."""
         return self.devices.get(device_id)
     
-    def get_all_devices(self) -> List[Device]:
-        """Retrieve all devices."""
-        return list(self.devices.values())
+    def get_all_devices(
+        self,
+        status: Optional[str] = None,
+        device_type: Optional[str] = None,
+        search: Optional[str] = None,
+        limit: Optional[int] = None,
+        offset: int = 0,
+    ) -> List[Device]:
+        """Retrieve devices matching optional filters and pagination."""
+        devices = sorted(self.devices.values(), key=lambda device: device.device_id)
+        if status is not None:
+            devices = [device for device in devices if device.status == status]
+        if device_type is not None:
+            devices = [device for device in devices if device.device_type == device_type]
+        if search:
+            query = search.casefold()
+            devices = [
+                device for device in devices
+                if query in " ".join(
+                    (device.device_id, device.name, device.device_type, device.ipv4_address)
+                ).casefold()
+            ]
+        if offset:
+            devices = devices[offset:]
+        if limit is not None:
+            devices = devices[:limit]
+        return devices
     
     def update_device_status(self, device_id: str, status: str) -> Device:
         """Update the status of a device."""

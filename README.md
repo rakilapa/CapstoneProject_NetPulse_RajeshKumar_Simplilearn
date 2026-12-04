@@ -483,6 +483,76 @@ Each test uses an isolated `InMemoryDeviceRepository` to ensure test independenc
 6. **Concurrency**: Async/await support for I/O-bound operations (probing, future database I/O)
 7. **Type Safety**: Pydantic validation and Protocol structural typing
 
+## Capstone 5: Device Inventory Dashboard
+
+The existing FastAPI application now supports optional `status`, `device_type`, and
+`search` query parameters on `GET /devices`, plus `limit` (1–100) and `offset`
+(0 or greater). Results are sorted by device ID before pagination. Omitting both
+pagination parameters returns all matches; supplying only `offset` uses a default
+page size of 20. Device names are optional when registering a device and default
+to its ID for existing clients and records.
+
+Run `python scripts/seed_devices.py` to add the 15 demo devices. Re-running the
+script skips demo records already present and leaves other devices unchanged.
+
+### Run the backend and dashboard
+
+If the project virtual environment has not been created, run this once in VS
+Code Terminal 1 from the project root:
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+```
+
+Then start the backend in Terminal 1:
+
+```bash
+source .venv/bin/activate
+python -m uvicorn app.main:app --reload
+```
+
+In VS Code Terminal 2, from the project root:
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Open the Vite URL shown in Terminal 2 (normally `http://localhost:5173`). The
+dashboard fetches live data from the backend through the Vite development proxy.
+To verify a production build, run `npm run build` in `frontend/`.
+
+## Capstone 7: SQLite analytics
+
+`GET /analytics/devices` returns fleet totals, grouped device-type/status counts,
+per-device alert counts, repeated-alert devices, and the ten latest alerts. The
+endpoint is read-only and uses the existing SQLite `devices` and `alerts` tables.
+The dashboard loads these analytics from the API and refreshes them after device
+registration.
+
+The analytics demo-alert seed requires the existing Capstone 5 demo devices.
+Back up `netpulse.db` before the first seed, then run this command from the
+project root:
+
+```bash
+python scripts/seed_demo_alerts.py
+```
+
+The four alerts use stable IDs and `[DEMO-HO7]` message markers; repeated runs
+skip existing demo alerts. To remove only these demo alerts:
+
+```bash
+python scripts/seed_demo_alerts.py --cleanup
+```
+
+Open `http://127.0.0.1:8000/docs` to inspect `GET /analytics/devices`, and
+`http://localhost:5173/` to verify device distribution, repeated alerts, and the
+latest-alert list. SQLite's `PRAGMA integrity_check` can confirm database
+integrity after seeding or cleanup.
+
 ## Future Enhancements
 
 - Database persistence (PostgreSQL, MongoDB)
@@ -495,4 +565,3 @@ Each test uses an isolated `InMemoryDeviceRepository` to ensure test independenc
 - Real network probing with ICMP/TCP
 - Scheduled probe intervals
 - Performance monitoring and profiling
-
