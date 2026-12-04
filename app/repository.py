@@ -1,5 +1,33 @@
-from typing import Optional, List, Dict, Any
+from typing import Optional, List, Dict, Protocol
 from app.models import Device, Alert
+
+
+class DeviceRepository(Protocol):
+    """Protocol (interface) for device and alert repository."""
+    
+    def add_device(self, device: Device) -> Device:
+        """Add a new device to the repository."""
+        ...
+    
+    def get_device(self, device_id: str) -> Optional[Device]:
+        """Retrieve a device by ID."""
+        ...
+    
+    def get_all_devices(self) -> List[Device]:
+        """Retrieve all devices."""
+        ...
+    
+    def update_device_status(self, device_id: str, status: str) -> Device:
+        """Update the status of a device."""
+        ...
+    
+    def add_alert(self, alert: Alert) -> Alert:
+        """Add an alert to the repository."""
+        ...
+    
+    def get_all_alerts(self) -> List[Alert]:
+        """Retrieve all alerts."""
+        ...
 
 
 class InMemoryDeviceRepository:

@@ -1,6 +1,8 @@
 from typing import Optional, Callable
 from datetime import datetime, timezone
-from app.models import Device, Alert, DeviceRegister, DeviceStatusUpdate
+import asyncio
+import random
+from app.models import Device, Alert, DeviceRegister, DeviceStatusUpdate, DeviceSummary, ProbeResult
 from app.repository import InMemoryDeviceRepository
 
 
@@ -62,3 +64,41 @@ class DeviceService:
             timestamp=datetime.now(timezone.utc).isoformat()
         )
         return self.repository.add_alert(alert)
+    
+    def get_device_summary(self) -> DeviceSummary:
+        """Get a summary of all devices and their statuses."""
+        devices = self.get_all_devices()
+        
+        total = len(devices)
+        online_count = sum(1 for d in devices if d.status == "online")
+        offline_count = sum(1 for d in devices if d.status == "offline")
+        
+        # Get unique device types using set
+        device_types = sorted(set(d.device_type for d in devices))
+        
+        return DeviceSummary(
+            total_devices=total,
+            online_count=online_count,
+            offline_count=offline_count,
+            device_types=device_types
+        )
+    
+    async def probe_device(self, device_id: str) -> ProbeResult:
+        """Simulate a probe of a device without changing its status."""
+        device = self.get_device(device_id)
+        if device is None:
+            raise ValueError(f"Device {device_id} not found")
+        
+        # Simulate async network wait (100-500ms)
+        await asyncio.sleep(random.uniform(0.1, 0.5))
+        
+        # Simulated probe result based on current status
+        reachable = device.status == "online"
+        response_time = random.uniform(5, 50)  # Simulated milliseconds
+        
+        return ProbeResult(
+            device_id=device_id,
+            status=device.status,
+            response_time_ms=response_time,
+            reachable=reachable
+        )

@@ -1,5 +1,5 @@
 from fastapi import APIRouter, HTTPException, status
-from app.models import DeviceRegister, DeviceStatusUpdate, Device, Alert
+from app.models import DeviceRegister, DeviceStatusUpdate, Device, Alert, DeviceSummary, ProbeResult
 from app.service import DeviceService
 
 router = APIRouter()
@@ -21,11 +21,15 @@ async def health_check():
 @router.post("/devices", response_model=Device, status_code=status.HTTP_201_CREATED, tags=["Devices"])
 async def register_device(device_register: DeviceRegister):
     """Register a new device."""
-    try:
-        device = service.register_device(device_register)
-        return device
-    except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e))
+    device = service.register_device(device_register)
+    return device
+
+
+@router.get("/devices/summary", response_model=DeviceSummary, tags=["Devices"])
+async def get_devices_summary():
+    """Get a summary of all devices."""
+    summary = service.get_device_summary()
+    return summary
 
 
 @router.get("/devices", response_model=list[Device], tags=["Devices"])
@@ -44,14 +48,21 @@ async def get_device(device_id: str):
     return device
 
 
+@router.get("/devices/{device_id}/probe", response_model=ProbeResult, tags=["Devices"])
+async def probe_device(device_id: str):
+    """Simulate a probe of a device without changing its status."""
+    try:
+        result = await service.probe_device(device_id)
+        return result
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+
+
 @router.patch("/devices/{device_id}/status", response_model=Device, tags=["Devices"])
 async def update_device_status(device_id: str, status_update: DeviceStatusUpdate):
     """Update device status."""
-    try:
-        device = service.update_device_status(device_id, status_update)
-        return device
-    except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+    device = service.update_device_status(device_id, status_update)
+    return device
 
 
 @router.get("/alerts", response_model=list[Alert], tags=["Alerts"])

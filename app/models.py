@@ -1,5 +1,5 @@
 from pydantic import BaseModel, Field, field_validator
-from typing import Literal
+from typing import Literal, List
 import re
 
 
@@ -43,3 +43,19 @@ class Alert(BaseModel):
     alert_type: str
     message: str
     timestamp: str
+
+
+class DeviceSummary(BaseModel):
+    """Summary of devices and their statuses."""
+    total_devices: int = Field(..., description="Total number of devices")
+    online_count: int = Field(..., description="Number of online devices")
+    offline_count: int = Field(..., description="Number of offline devices")
+    device_types: List[str] = Field(..., description="Unique device types in the fleet")
+
+
+class ProbeResult(BaseModel):
+    """Result of a device probe."""
+    device_id: str = Field(..., description="The device that was probed")
+    status: str = Field(..., description="Current status of the device (simulated)")
+    response_time_ms: float = Field(..., description="Simulated response time in milliseconds")
+    reachable: bool = Field(..., description="Whether the device is reachable (simulated)")
