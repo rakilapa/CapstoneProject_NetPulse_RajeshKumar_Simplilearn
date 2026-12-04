@@ -1,10 +1,12 @@
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
 import structlog
+from app.config import CORS_ORIGINS
 from app.database import init_db
 from app.logging_config import configure_logging
-from app.middleware import RequestIDMiddleware
+from app.middleware import RequestIDMiddleware, SecurityHeadersMiddleware
 from app import routes
 
 # Configure logging at application startup (before FastAPI initialization)
@@ -13,6 +15,16 @@ configure_logging()
 logger = structlog.get_logger(__name__)
 
 app = FastAPI(title="NetPulse", description="Network Monitoring Architecture")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=CORS_ORIGINS,
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "PATCH"],
+    allow_headers=["Authorization", "Content-Type", "X-Request-ID"],
+    expose_headers=["X-Request-ID"],
+)
+app.add_middleware(SecurityHeadersMiddleware)
 
 # Add request ID middleware early in the chain
 app.add_middleware(RequestIDMiddleware)
@@ -59,7 +71,16 @@ async def validation_error_handler(request: Request, exc: RequestValidationError
     """Handle Pydantic validation errors."""
     return JSONResponse(
         status_code=422,
-        content={"detail": exc.errors()}
+        content={
+            "detail": [
+                {
+                    "loc": error.get("loc", ()),
+                    "msg": error.get("msg", "Invalid value"),
+                    "type": error.get("type", "value_error"),
+                }
+                for error in exc.errors()
+            ]
+        },
     )
 
 

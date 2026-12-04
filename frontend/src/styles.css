@@ -596,6 +596,197 @@ h1 {
   background: #fff;
 }
 
+.account-controls {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.account-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #53627a;
+  font-size: 11px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.role-label {
+  padding: 4px 7px;
+  border-radius: 20px;
+  color: #315fd5;
+  background: #edf3ff;
+  font-size: 9px;
+  font-weight: 750;
+  text-transform: uppercase;
+}
+
+.logout-button {
+  min-height: 36px;
+  padding: 8px 11px;
+}
+
+.status-cell {
+  display: table-cell;
+}
+
+.status-action {
+  margin-left: 9px;
+  padding: 5px 8px;
+  border: 1px solid #dfe6f0;
+  border-radius: 6px;
+  color: #53627a;
+  background: #fff;
+  font: inherit;
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.status-action:hover:not(:disabled) {
+  border-color: #b7c8e2;
+  color: #2859ce;
+  background: #f7f9fc;
+}
+
+.status-action:disabled {
+  cursor: wait;
+  opacity: .65;
+}
+
+.login-page {
+  min-height: 100vh;
+  padding: 28px;
+  display: grid;
+  place-items: center;
+  background:
+    radial-gradient(ellipse at 85% 10%, rgba(52, 112, 229, .18), transparent 34rem),
+    linear-gradient(145deg, #10233f, #183d68 55%, #1b5790);
+}
+
+.login-card {
+  width: min(100%, 430px);
+  padding: 36px;
+  border: 1px solid rgba(255, 255, 255, .72);
+  border-radius: 17px;
+  background: #fff;
+  box-shadow: 0 24px 80px rgba(4, 17, 37, .28);
+}
+
+.login-brand {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  margin-bottom: 36px;
+}
+
+.login-brand .eyebrow {
+  margin-bottom: 4px;
+  color: #718099;
+}
+
+.login-brand-name {
+  margin: 0;
+  color: #10233f;
+  font-size: 18px;
+  font-weight: 750;
+}
+
+.login-heading {
+  margin-bottom: 24px;
+}
+
+.login-heading h1 {
+  margin-bottom: 9px;
+  color: #10233f;
+  font-size: 24px;
+  letter-spacing: -.035em;
+}
+
+.login-heading p {
+  margin: 0;
+  color: #75839a;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.login-form {
+  display: grid;
+  gap: 9px;
+}
+
+.login-form > label {
+  margin-top: 5px;
+  color: #53627a;
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.login-form > input,
+.password-input input {
+  width: 100%;
+  min-height: 43px;
+  padding: 10px 12px;
+  border: 1px solid #dfe6f0;
+  border-radius: 8px;
+  color: #24334d;
+  background: #fff;
+  font: inherit;
+  font-size: 13px;
+}
+
+.login-form input:focus {
+  border-color: #6b92ef;
+  outline: 3px solid rgba(64, 120, 246, .12);
+}
+
+.password-input {
+  position: relative;
+}
+
+.password-input input {
+  padding-right: 60px;
+}
+
+.password-toggle {
+  position: absolute;
+  top: 50%;
+  right: 9px;
+  padding: 5px;
+  transform: translateY(-50%);
+  border: 0;
+  color: #3569e5;
+  background: transparent;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.login-submit {
+  width: 100%;
+  min-height: 44px;
+  margin-top: 8px;
+}
+
+.login-error {
+  margin: 3px 0;
+  padding: 10px 11px;
+  border: 1px solid #f3d5d2;
+  border-radius: 8px;
+  color: #a84138;
+  background: #fff7f6;
+  font-size: 11px;
+}
+
+.login-footnote {
+  margin: 22px 0 0;
+  color: #8995a8;
+  font-size: 10px;
+  text-align: center;
+}
+
 .panel-heading .eyebrow {
   margin-bottom: 4px;
 }
@@ -754,6 +945,22 @@ tbody tr:hover {
     gap: 14px;
   }
 
+  .account-controls {
+    flex-wrap: wrap;
+    gap: 7px;
+  }
+
+  .account-badge {
+    width: 100%;
+    justify-content: flex-end;
+  }
+
+  .logout-button {
+    min-height: 34px;
+    padding: 7px 9px;
+    font-size: 10px;
+  }
+
   .brand-lockup {
     align-items: flex-start;
     gap: 12px;
@@ -792,6 +999,14 @@ tbody tr:hover {
 
   .registration-card {
     padding: 20px;
+  }
+
+  .login-page {
+    padding: 16px;
+  }
+
+  .login-card {
+    padding: 25px 22px;
   }
 
   th,

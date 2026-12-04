@@ -1,8 +1,19 @@
 """Database configuration and ORM models for NetPulse."""
 
-from sqlalchemy import create_engine, Column, String, DateTime, Index, inspect, text
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    Column,
+    DateTime,
+    Index,
+    String,
+    create_engine,
+    inspect,
+    text,
+)
 from sqlalchemy.orm import declarative_base, sessionmaker
 import os
+import uuid
 from datetime import datetime, timezone
 
 # Database URL - uses SQLite in project root
@@ -45,6 +56,26 @@ class AlertORM(Base):
     message = Column(String(500), nullable=False)
     timestamp = Column(String(50), nullable=False)
     created_at = Column(DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
+
+
+class UserORM(Base):
+    """Local account records; only password hashes are stored."""
+
+    __tablename__ = "users"
+    __table_args__ = (
+        CheckConstraint("role IN ('admin', 'viewer')", name="ck_users_role"),
+    )
+
+    id = Column(String(36), primary_key=True, default=lambda: uuid.uuid4().hex)
+    username = Column(String(50), nullable=False, unique=True, index=True)
+    hashed_password = Column(String(255), nullable=False)
+    role = Column(String(10), nullable=False)
+    is_active = Column(Boolean, nullable=False, default=True, server_default="1")
+    created_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+    )
 
 
 LATEST_ALERTS_INDEX = Index(

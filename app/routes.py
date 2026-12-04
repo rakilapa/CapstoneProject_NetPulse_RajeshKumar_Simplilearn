@@ -3,6 +3,8 @@
 import structlog
 from fastapi import APIRouter, HTTPException, status, Depends, Query
 from sqlalchemy.orm import Session
+from app.auth import get_current_user, require_admin, unauthorized
+from app.database import UserORM
 from app.models import (
     Alert,
     Device,
@@ -12,6 +14,8 @@ from app.models import (
     DeviceSummary,
     ProbeResult,
 )
+from app.schemas import LoginRequest, TokenResponse, UserResponse
+from app.security import create_access_token, verify_password
 from app.service import DeviceService
 from app.sql_repository import SQLAlchemyDeviceRepository
 from app.database import get_db
@@ -39,8 +43,45 @@ async def health_check():
     return {"status": "ok"}
 
 
+@router.post(
+    "/auth/login",
+    response_model=TokenResponse,
+    tags=["Authentication"],
+)
+async def login(login_request: LoginRequest, db: Session = Depends(get_db)):
+    """Authenticate an active user and issue a short-lived access token."""
+    user = db.query(UserORM).filter(UserORM.username == login_request.username).first()
+    if user is None:
+        verify_password(login_request.password, "")
+        raise unauthorized()
+
+    password_is_valid = verify_password(
+        login_request.password,
+        user.hashed_password,
+    )
+    if not password_is_valid or not user.is_active:
+        raise unauthorized()
+
+    access_token, expires_in = create_access_token(user.username)
+    return TokenResponse(access_token=access_token, expires_in=expires_in)
+
+
+@router.get(
+    "/auth/me",
+    response_model=UserResponse,
+    tags=["Authentication"],
+)
+async def get_profile(user: UserORM = Depends(get_current_user)):
+    """Return safe profile fields for the authenticated account."""
+    return user
+
+
 @router.post("/devices", response_model=Device, status_code=status.HTTP_201_CREATED, tags=["Devices"])
-async def register_device(device_register: DeviceRegister, db: Session = Depends(get_db)):
+async def register_device(
+    device_register: DeviceRegister,
+    db: Session = Depends(get_db),
+    _admin_user: UserORM = Depends(require_admin),
+):
     """Register a new device."""
     repository = SQLAlchemyDeviceRepository(db)
     
@@ -55,7 +96,10 @@ async def register_device(device_register: DeviceRegister, db: Session = Depends
 
 
 @router.get("/devices/summary", response_model=DeviceSummary, tags=["Devices"])
-async def get_devices_summary(db: Session = Depends(get_db)):
+async def get_devices_summary(
+    db: Session = Depends(get_db),
+    _user: UserORM = Depends(get_current_user),
+):
     """Get a summary of all devices."""
     repository = SQLAlchemyDeviceRepository(db)
     service = DeviceService(repository)
@@ -71,6 +115,7 @@ async def list_devices(
     limit: int | None = Query(default=None, ge=1, le=100),
     offset: int | None = Query(default=None, ge=0),
     db: Session = Depends(get_db),
+    _user: UserORM = Depends(get_current_user),
 ):
     """List registered devices with optional filtering and pagination."""
     repository = SQLAlchemyDeviceRepository(db)
@@ -93,7 +138,10 @@ async def list_devices(
     response_model=DeviceAnalytics,
     tags=["Analytics"],
 )
-async def get_device_analytics(db: Session = Depends(get_db)):
+async def get_device_analytics(
+    db: Session = Depends(get_db),
+    _user: UserORM = Depends(get_current_user),
+):
     """Get read-only device and alert analytics."""
     analytics = SQLAlchemyDeviceRepository(db).get_device_analytics()
     logger.info(
@@ -105,7 +153,11 @@ async def get_device_analytics(db: Session = Depends(get_db)):
 
 
 @router.get("/devices/{device_id}", response_model=Device, tags=["Devices"])
-async def get_device(device_id: str, db: Session = Depends(get_db)):
+async def get_device(
+    device_id: str,
+    db: Session = Depends(get_db),
+    _user: UserORM = Depends(get_current_user),
+):
     """Get a specific device by ID."""
     repository = SQLAlchemyDeviceRepository(db)
     service = DeviceService(repository)
@@ -117,7 +169,11 @@ async def get_device(device_id: str, db: Session = Depends(get_db)):
 
 
 @router.get("/devices/{device_id}/probe", response_model=ProbeResult, tags=["Devices"])
-async def probe_device(device_id: str, db: Session = Depends(get_db)):
+async def probe_device(
+    device_id: str,
+    db: Session = Depends(get_db),
+    _user: UserORM = Depends(get_current_user),
+):
     """Simulate a probe of a device without changing its status."""
     try:
         repository = SQLAlchemyDeviceRepository(db)
@@ -129,7 +185,12 @@ async def probe_device(device_id: str, db: Session = Depends(get_db)):
 
 
 @router.patch("/devices/{device_id}/status", response_model=Device, tags=["Devices"])
-async def update_device_status(device_id: str, status_update: DeviceStatusUpdate, db: Session = Depends(get_db)):
+async def update_device_status(
+    device_id: str,
+    status_update: DeviceStatusUpdate,
+    db: Session = Depends(get_db),
+    _admin_user: UserORM = Depends(require_admin),
+):
     """Update device status."""
     repository = SQLAlchemyDeviceRepository(db)
     
@@ -144,7 +205,10 @@ async def update_device_status(device_id: str, status_update: DeviceStatusUpdate
 
 
 @router.get("/alerts", response_model=list[Alert], tags=["Alerts"])
-async def list_alerts(db: Session = Depends(get_db)):
+async def list_alerts(
+    db: Session = Depends(get_db),
+    _user: UserORM = Depends(get_current_user),
+):
     """List all alerts."""
     repository = SQLAlchemyDeviceRepository(db)
     service = DeviceService(repository)

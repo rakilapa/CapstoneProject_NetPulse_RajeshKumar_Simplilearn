@@ -1,6 +1,6 @@
 from pydantic import BaseModel, Field, field_validator
 from typing import Literal, List
-import re
+from ipaddress import IPv4Address, AddressValueError
 
 
 class DeviceRegister(BaseModel):
@@ -8,20 +8,20 @@ class DeviceRegister(BaseModel):
     device_id: str = Field(..., min_length=1, max_length=50, description="Unique device identifier")
     name: str | None = Field(default=None, min_length=1, max_length=100, description="Device name")
     device_type: Literal["router", "switch", "server"] = Field(..., description="Type of device")
-    ipv4_address: str = Field(..., description="IPv4 address of the device")
+    ipv4_address: str = Field(..., min_length=1, max_length=15, description="IPv4 address of the device")
+
+    @field_validator("device_id", "name", "ipv4_address", mode="before")
+    @classmethod
+    def strip_text_fields(cls, value):
+        return value.strip() if isinstance(value, str) else value
     
     @field_validator("ipv4_address")
     @classmethod
     def validate_ipv4(cls, v: str) -> str:
-        # Simple IPv4 validation using regex
-        ipv4_pattern = r"^(\d{1,3}\.){3}\d{1,3}$"
-        if not re.match(ipv4_pattern, v):
-            raise ValueError("Invalid IPv4 format")
-        # Validate each octet is 0-255
-        octets = v.split(".")
-        for octet in octets:
-            if not (0 <= int(octet) <= 255):
-                raise ValueError("IPv4 octets must be between 0 and 255")
+        try:
+            IPv4Address(v)
+        except AddressValueError as exc:
+            raise ValueError("Invalid IPv4 address") from exc
         return v
 
 

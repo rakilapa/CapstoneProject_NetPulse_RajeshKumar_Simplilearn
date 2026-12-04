@@ -1,567 +1,221 @@
-# NetPulse - Network Monitoring Architecture
+# NetPulse
 
-A modular FastAPI application for registering network devices (routers, switches, servers), tracking their status, and recording alerts when devices transition from online to offline. Includes advanced features for device summaries and simulated network probing with async/await patterns.
+NetPulse is a network device inventory and monitoring learning project. The
+integrated application lets users view routers, switches, servers, and alerts;
+administrators can register devices and update their status. Device probes are
+simulated, not real network checks.
 
-## Project Structure
+**Capstones 1–7 and 9** build on the same FastAPI and React application.
+**Capstone 8** is a separate Django application in [`Capstone8/`](./Capstone8/)
+with its own SQLite database; it does not depend on the integrated application.
 
-```
-├── app/
-│   ├── __init__.py              # Package initialization
-│   ├── main.py                  # FastAPI application entry point
-│   ├── models.py                # Pydantic models for validation
-│   ├── repository.py            # In-memory data storage layer with Protocol
-│   ├── database.py              # SQLAlchemy ORM models and database setup (Hands-on 3)
-│   ├── sql_repository.py        # SQLite repository implementation (Hands-on 3)
-│   ├── service.py               # Business logic and rules
-│   └── routes.py                # REST API endpoints
-├── examples/
-│   ├── __init__.py              # Package initialization
-│   ├── async_probe_demo.py       # Async probing demo (sequential vs concurrent)
-│   └── sqlite_crud_demo.py       # SQLite CRUD demonstration (Hands-on 3)
-├── tests/
-│   ├── test_sqlite_persistence.py # Database persistence tests (Hands-on 3)
-├── test_service.py              # Unit tests for service layer (19 tests)
-├── requirements.txt             # Python dependencies
-├── pytest.ini                   # Pytest configuration
-├── .gitignore                   # Git ignore rules
-└── README.md                    # This file
-```
+## Development progression
 
-## Architecture
+| Capstone | Contribution |
+| --- | --- |
+| 1 | Layered FastAPI device API, in-memory repository, and offline-transition alerts. |
+| 2 | Python service logic, device summaries, error handling, and simulated asynchronous probes. |
+| 3 | SQLAlchemy and SQLite persistence for devices and alerts. |
+| 4 | Structured logging, request IDs, and sensitive-field redaction. |
+| 5 | Device-list query options, demo devices, and a React inventory dashboard. |
+| 6 | Device registration form and server-backed search and filters. |
+| 7 | SQLite device and alert analytics, dashboard visualizations, and demo alerts. |
+| 8 | Independent Django device inventory, Admin, templates, and seed data. |
+| 9 | Argon2 password hashing, JWT authentication, role-based access, and secure frontend login. |
 
-### Layered Design
+## Technology stack
 
-NetPulse follows a clean, modular monolithic architecture with clear separation of concerns:
+| Area | Technologies |
+| --- | --- |
+| Integrated backend | Python, FastAPI, Pydantic, Uvicorn |
+| Data and observability | SQLAlchemy, SQLite, structlog |
+| Security | Argon2, PyJWT, python-dotenv |
+| Integrated frontend | React, TypeScript, Vite, npm |
+| Testing | pytest, pytest-asyncio, HTTPX |
+| Independent Capstone 8 | Django, Django ORM, SQLite, server-rendered templates, CSS |
 
-1. **Routes Layer** (`routes.py`)
-   - Exposes 7 REST endpoints
-   - Handles HTTP requests/responses
-   - Delegates all business logic to the service layer
+## Architecture and structure
 
-2. **Service Layer** (`service.py`)
-   - Implements all business rules
-   - Detects device status transitions (online → offline)
-   - Triggers alert callbacks
-   - Provides device summaries with collection-based aggregation
-   - Simulates async device probing without changing device state
-   - Never directly modifies data structures
+The React dashboard calls the FastAPI routes through the Vite development
+proxy. Routes use authentication dependencies and the service layer; the
+service uses a repository to read and write SQLite data. The original in-memory
+repository remains available for the earlier exercises and tests.
 
-3. **Repository Layer** (`repository.py`)
-   - Manages all in-memory data access
-   - Provides abstraction via Protocol interface (Python structural typing)
-   - Can be replaced with database storage in production without changing service or routes
-
-4. **Models Layer** (`models.py`)
-   - Defines Pydantic models for validation
-   - Enforces IPv4 format validation
-   - Restricts device types to: router, switch, server
-   - Restricts status to: online, offline
-   - Includes DeviceSummary and ProbeResult models
-
-### Protocol-Based Abstraction
-
-The `DeviceRepository` Protocol defines the interface contract:
-```python
-class DeviceRepository(Protocol):
-    def add_device(self, device: Device) -> Device: ...
-    def get_device(self, device_id: str) -> Optional[Device]: ...
-    def update_device_status(self, device_id: str, status: str) -> Device: ...
-    def get_all_devices(self) -> list: ...
-    def add_alert(self, alert: Alert) -> Alert: ...
-    def get_all_alerts(self) -> list: ...
+```text
+Browser → React/Vite → FastAPI routes → service → SQLAlchemy repository → SQLite
+                           ↳ authentication and role checks
 ```
 
-This enables structural typing without explicit inheritance, making it easy to add database implementations in the future.
-
-## API Endpoints
-
-### 1. Health Check
-- **Endpoint**: `GET /health`
-- **Response**: `{"status": "ok"}`
-- **Status Code**: 200
-
-### 2. Register Device
-- **Endpoint**: `POST /devices`
-- **Request Body**:
-  ```json
-  {
-    "device_id": "RTR-101",
-    "device_type": "router",
-    "ipv4_address": "192.168.1.1"
-  }
-  ```
-- **Response**: Device object with status set to "online"
-- **Status Code**: 201 (Created) or 409 (Conflict if already exists)
-
-### 3. Get Device Summary (NEW)
-- **Endpoint**: `GET /devices/summary`
-- **Response**:
-  ```json
-  {
-    "total_devices": 2,
-    "online_count": 1,
-    "offline_count": 1,
-    "device_types": ["router", "switch"]
-  }
-  ```
-- **Status Code**: 200
-- **Implementation**: Uses Python collections (dict counting, set deduplication) for efficient aggregation
-
-### 4. List All Devices
-- **Endpoint**: `GET /devices`
-- **Response**: Array of device objects
-- **Status Code**: 200
-
-### 5. Get Specific Device
-- **Endpoint**: `GET /devices/{device_id}`
-- **Response**: Device object
-- **Status Code**: 200 or 404 (Not Found)
-
-### 6. Probe Device (NEW)
-- **Endpoint**: `GET /devices/{device_id}/probe`
-- **Response**:
-  ```json
-  {
-    "device_id": "RTR-101",
-    "status": "online",
-    "response_time_ms": 42.5,
-    "reachable": true
-  }
-  ```
-- **Status Code**: 200 or 404 (Not Found)
-- **Important**: Probe is simulated and does NOT change device status
-- **Async**: Uses `asyncio.sleep()` to simulate network wait without blocking
-
-### 7. Update Device Status
-- **Endpoint**: `PATCH /devices/{device_id}/status`
-- **Request Body**:
-  ```json
-  {
-    "status": "offline"
-  }
-  ```
-- **Response**: Updated device object
-- **Status Code**: 200 or 404 (Not Found)
-- **Alert Logic**: Only triggers an alert when transitioning from online → offline
-
-### 8. List All Alerts
-- **Endpoint**: `GET /alerts`
-- **Response**: Array of alert objects
-- **Status Code**: 200
-
-## Alert Logic
-
-Alerts are recorded only when a device transitions from **online** to **offline**:
-
-- **First transition (online → offline)**: Alert is recorded
-- **Staying offline (offline → offline)**: No new alert is created
-- **Staying online (online → online)**: No alert is created
-- **Coming back online (offline → online)**: No alert is created (future feature)
-
-## Centralized Error Handling
-
-The application uses FastAPI exception handlers for consistent error responses:
-
-```python
-@app.exception_handler(ValueError)
-async def value_error_handler(request: Request, exc: ValueError):
-    # Returns 409 for "already exists" errors
-    # Returns 404 for "not found" errors
-    # Returns 400 for other ValueError instances
+```text
+.
+├── app/                    # API, models, services, repositories, authentication
+├── frontend/               # React dashboard and Vite configuration
+├── scripts/                # Demo device, alert, and user seed commands
+├── tests/                  # API, persistence, logging, analytics, and auth tests
+├── test_service.py         # Service-layer tests
+├── examples/               # Async probe and SQLite examples
+├── Capstone8/              # Independent Django project and its own README
+├── .env.example            # Local configuration template
+├── requirements.txt        # Integrated backend and test dependencies
+└── SECURITY_ASSESSMENT.md  # Security controls and limitations
 ```
 
-This centralizes error handling logic and ensures consistent HTTP status codes across all endpoints.
+The integrated application creates `netpulse.db` in the project root. Django
+uses `Capstone8/db.sqlite3` instead. Neither database is shared between the
+projects.
 
-## Setup & Usage
+## Integrated application: setup
 
 ### Prerequisites
 
-- Python 3.10+
-- pip
+- Python 3.12, including `venv` and pip.
+- Node.js compatible with Vite 7 (Node.js 20.19+ or 22.12+) and npm.
+- Git.
 
-### Installation
-
-```bash
-# Create virtual environment
-python3 -m venv .venv
-
-# Activate virtual environment
-source .venv/bin/activate  # On macOS/Linux
-# or
-.venv\Scripts\activate     # On Windows
-
-# Install dependencies
-pip install -r requirements.txt
-```
-
-### Running the Server
+Commands below use Linux/macOS shell syntax and run from the project root unless
+otherwise stated.
 
 ```bash
-cd /path/to/project
-source .venv/bin/activate
-uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
-```
+git clone https://github.com/rakilapa/CapstoneProject_Netpulse_Simplilearn_Rajesh.git
+cd CapstoneProject_Netpulse_Simplilearn_Rajesh
 
-The API will be available at: `http://127.0.0.1:8000`
-
-Swagger UI: `http://127.0.0.1:8000/docs`
-
-OpenAPI Schema: `http://127.0.0.1:8000/openapi.json`
-
-### Running Tests
-
-```bash
-# Run all tests (service tests + SQLite persistence tests)
-python -m pytest -v
-
-# Run only service tests (Hands-on 1-2)
-python -m pytest test_service.py -v
-
-# Run only SQLite persistence tests (Hands-on 3)
-python -m pytest tests/test_sqlite_persistence.py -v
-
-# Run with quiet output
-python -m pytest -q
-```
-
-**Important**: Tests use isolated in-memory SQLite databases and do NOT modify the production `netpulse.db` file.
-
-Test Coverage:
-
-**Original Tests (19)**:
-- Device registration (3 tests)
-- Status updates (2 tests)
-- Offline alerts (3 tests)
-- List operations (2 tests)
-- Device summary (3 tests: empty, with devices, sorted types)
-- Device probing (5 tests: online, offline, nonexistent, no-status-change, concurrent)
-
-**SQLite Persistence Tests (16) - Hands-on 3**:
-- CRUD operations (5 tests: create, read, update, delete, list)
-- Alert creation and persistence (2 tests)
-- Transaction atomicity (4 tests: atomic update, duplicate prevention, transition logic)
-- Persistence across queries (2 tests)
-- Error handling (3 tests)
-
-**Total**: 35 tests covering both in-memory and database backends
-
-### Running Async Probe Demo
-
-```bash
-python -m examples.async_probe_demo
-```
-
-This demonstrates:
-- Sequential probing (simulates blocking I/O)
-- Concurrent probing (simulates non-blocking async I/O)
-- Performance comparison showing speedup from concurrency
-
-Example output:
-```
-Sequential total time: 0.65s
-Concurrent total time: 0.45s
-Speedup: 1.4x faster with concurrent probing
-```
-
-### Running SQLite CRUD Demo (Hands-on 3)
-
-```bash
-python -m examples.sqlite_crud_demo
-```
-
-Demonstrates SQLite database operations:
-- **CREATE**: Register devices that persist in database
-- **READ**: Query existing devices from SQLite
-- **UPDATE**: Change status (triggers alerts atomically)
-- **DELETE**: Clean up data while maintaining data integrity
-- **TRANSACTION**: Device status and alert creation are atomic
-
-Example output shows:
-- Creating demo devices in production database
-- Verifying data persists after operations
-- Demonstrating alert creation on status transitions
-- Atomic transaction behavior
-- Proper cleanup of test data
-
-## In-Memory Data Storage
-
-**Hands-on 1-2**: The application initially used in-memory storage with Python dictionaries and lists:
-
-- **Devices**: Stored in `InMemoryDeviceRepository.devices` (dict)
-- **Alerts**: Stored in `InMemoryDeviceRepository.alerts` (list)
-
-**Important**: Data was cleared when the application restarted.
-
-## SQLite Database Integration (Hands-on 3)
-
-**Hands-on 3** replaced in-memory storage with persistent SQLite database:
-
-### Database Persistence
-
-- **Database File**: `netpulse.db` (SQLite file at project root)
-- **Tables**: 
-  - `devices`: Stores device information (device_id, device_type, ipv4_address, status)
-  - `alerts`: Stores alert history (id, device_id, alert_type, message, timestamp)
-- **Data Persistence**: Data persists across application restarts
-- **Atomic Transactions**: Device status updates and alert creation are atomic
-
-### Implementation Details
-
-1. **ORM Models** (`app/database.py`):
-   - `DeviceORM`: SQLAlchemy model mapping to devices table
-   - `AlertORM`: SQLAlchemy model mapping to alerts table
-   - Separate from Pydantic models to keep domain logic pure
-
-2. **Repository Implementation** (`app/sql_repository.py`):
-   - `SQLAlchemyDeviceRepository` implements the `DeviceRepository` Protocol
-   - Converts between ORM models (database) and Pydantic models (API)
-   - Handles duplicate prevention and proper error handling
-
-3. **Dependency Injection**:
-   - FastAPI `Depends(get_db)` provides database session per request
-   - Session is automatically closed after endpoint completes
-   - SQLAlchemy 2.x modern patterns with sync/async compatibility
-
-### ASGI Runtime Concepts
-
-- **ASGI**: Asynchronous Server Gateway Interface enables async FastAPI endpoints
-- **SQLAlchemy Sync Mode**: Uses `create_engine(..., check_same_thread=False)` for SQLite compatibility
-- **Session Management**: SQLAlchemy sessions are lightweight and scoped per-request
-- **Connection Pooling**: Built-in connection pooling manages database connections efficiently
-
-### Git Ignore
-
-The `.gitignore` file includes:
-- `netpulse.db` and `netpulse.db-journal` (SQLite database files should NOT be committed)
-- Each developer/environment maintains its own database
-- Production deployment handles database initialization separately
-
-## Migration Path to Database
-
-**Hands-on 1-2** used the repository pattern for in-memory storage. **Hands-on 3** replaced it with SQLite:
-
-The original architecture enables easy database integration via Protocol-based abstraction:
-
-1. **Interface Contract** (`DeviceRepository` Protocol):
-   - `add_device(device: Device) -> Device`
-   - `get_device(device_id: str) -> Optional[Device]`
-   - `update_device_status(device_id: str, status: str) -> Device`
-   - `get_all_devices() -> list`
-   - `add_alert(alert: Alert) -> Alert`
-   - `get_all_alerts() -> list`
-
-2. **Implementations** (Duck Typing - no inheritance needed):
-   - `InMemoryDeviceRepository`: Python dict/list storage (Hands-on 1-2)
-   - `SQLAlchemyDeviceRepository`: SQLite + SQLAlchemy (Hands-on 3)
-
-3. **Swapping Backends**: All service and route logic remains unchanged
-
-Example in `app/main.py`:
-```python
-# Hands-on 1-2:
-# repository = InMemoryDeviceRepository()
-
-# Hands-on 3:
-# repository = SQLAlchemyDeviceRepository(session)
-# (Injected via FastAPI Depends instead of initialization)
-```
-
-Future databases (PostgreSQL, MongoDB) only require implementing the Protocol—no changes to service or routes.
-
-## Walkthrough Scenario
-
-### Step 1: Register Device
-```bash
-curl -X POST http://127.0.0.1:8000/devices \
-  -H "Content-Type: application/json" \
-  -d '{
-    "device_id": "RTR-101",
-    "device_type": "router",
-    "ipv4_address": "192.168.1.1"
-  }'
-```
-Expected: HTTP 201, device with status "online"
-
-### Step 2: Get Summary
-```bash
-curl http://127.0.0.1:8000/devices/summary
-```
-Expected: HTTP 200, 1 total device, 1 online, 0 offline
-
-### Step 3: Probe Device (No Status Change)
-```bash
-curl http://127.0.0.1:8000/devices/RTR-101/probe
-```
-Expected: HTTP 200, response time and reachable status
-
-### Step 4: Change Status to Offline
-```bash
-curl -X PATCH http://127.0.0.1:8000/devices/RTR-101/status \
-  -H "Content-Type: application/json" \
-  -d '{"status": "offline"}'
-```
-Expected: HTTP 200, device with status "offline"
-
-### Step 5: Check Alerts
-```bash
-curl http://127.0.0.1:8000/alerts
-```
-Expected: Array with 1 alert for RTR-101
-
-### Step 6: Update Again (Stay Offline)
-```bash
-curl -X PATCH http://127.0.0.1:8000/devices/RTR-101/status \
-  -H "Content-Type: application/json" \
-  -d '{"status": "offline"}'
-curl http://127.0.0.1:8000/alerts
-```
-Expected: HTTP 200, alert count remains 1 (no duplicate)
-
-### Step 7: Try Registering Duplicate
-```bash
-curl -X POST http://127.0.0.1:8000/devices \
-  -H "Content-Type: application/json" \
-  -d '{
-    "device_id": "RTR-101",
-    "device_type": "router",
-    "ipv4_address": "192.168.1.1"
-  }'
-```
-Expected: HTTP 409 Conflict
-
-## Validation Features
-
-- **IPv4 Address**: Validates format (XXX.XXX.XXX.XXX) and octet ranges (0-255)
-- **Device Type**: Only accepts "router", "switch", or "server"
-- **Status**: Only accepts "online" or "offline"
-- **Device ID**: Required, max 50 characters
-- **HTTP 422**: Returned for validation errors
-
-## Testing
-
-The test suite covers:
-
-1. **Device Registration** (3 tests)
-   - Successful registration with correct status
-   - Duplicate device prevention
-   - Device retrieval
-
-2. **Status Updates** (2 tests)
-   - Successful status change
-   - Error handling for non-existent devices
-
-3. **Alert Management** (3 tests)
-   - Alert creation on online→offline transition
-   - Alert prevention on offline→offline transition
-   - Alert prevention on online→online transition
-
-4. **List Operations** (2 tests)
-   - Retrieving all devices
-   - Retrieving all alerts
-
-5. **Device Summary** (3 tests)
-   - Summary with no devices
-   - Summary with multiple devices and mixed statuses
-   - Device types returned sorted
-
-6. **Device Probing** (5 tests)
-   - Probing online device
-   - Probing offline device
-   - Error handling for non-existent devices
-   - Verification that probe doesn't change device status
-   - Concurrent probing of multiple devices
-
-Each test uses an isolated `InMemoryDeviceRepository` to ensure test independence and prevent state sharing. Async tests are marked with `@pytest.mark.asyncio` for proper event loop handling.
-
-## Architecture Benefits
-
-1. **Modularity**: Each layer has a single responsibility
-2. **Testability**: Service logic can be tested without HTTP overhead
-3. **Maintainability**: Clear separation makes changes easier
-4. **Extensibility**: Repository Protocol enables duck typing for database implementations
-5. **Scalability**: Repository pattern allows migration to distributed systems
-6. **Concurrency**: Async/await support for I/O-bound operations (probing, future database I/O)
-7. **Type Safety**: Pydantic validation and Protocol structural typing
-
-## Capstone 5: Device Inventory Dashboard
-
-The existing FastAPI application now supports optional `status`, `device_type`, and
-`search` query parameters on `GET /devices`, plus `limit` (1–100) and `offset`
-(0 or greater). Results are sorted by device ID before pagination. Omitting both
-pagination parameters returns all matches; supplying only `offset` uses a default
-page size of 20. Device names are optional when registering a device and default
-to its ID for existing clients and records.
-
-Run `python scripts/seed_devices.py` to add the 15 demo devices. Re-running the
-script skips demo records already present and leaves other devices unchanged.
-
-### Run the backend and dashboard
-
-If the project virtual environment has not been created, run this once in VS
-Code Terminal 1 from the project root:
-
-```bash
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
-```
 
-Then start the backend in Terminal 1:
-
-```bash
-source .venv/bin/activate
-python -m uvicorn app.main:app --reload
-```
-
-In VS Code Terminal 2, from the project root:
-
-```bash
 cd frontend
-npm install
-npm run dev
+npm ci
+cd ..
 ```
 
-Open the Vite URL shown in Terminal 2 (normally `http://localhost:5173`). The
-dashboard fetches live data from the backend through the Vite development proxy.
-To verify a production build, run `npm run build` in `frontend/`.
+On Windows PowerShell, activate the Python environment with
+`.\.venv\Scripts\Activate.ps1` instead of `source .venv/bin/activate`.
 
-## Capstone 7: SQLite analytics
+### Configure and seed demo accounts
 
-`GET /analytics/devices` returns fleet totals, grouped device-type/status counts,
-per-device alert counts, repeated-alert devices, and the ten latest alerts. The
-endpoint is read-only and uses the existing SQLite `devices` and `alerts` tables.
-The dashboard loads these analytics from the API and refreshes them after device
-registration.
-
-The analytics demo-alert seed requires the existing Capstone 5 demo devices.
-Back up `netpulse.db` before the first seed, then run this command from the
-project root:
+Copy the example configuration once, then edit `.env` locally:
 
 ```bash
+cp .env.example .env
+```
+
+Set `JWT_SECRET_KEY` to a random secret of at least 32 characters and choose
+separate `DEMO_ADMIN_PASSWORD` and `DEMO_VIEWER_PASSWORD` values of at least
+12 characters each. For example, generate a signing key locally with
+`openssl rand -hex 32`. Keep the default `CORS_ORIGINS` for the local frontend.
+Never commit `.env` or share its values.
+
+Create the accounts from the project root with the virtual environment active:
+
+```bash
+python -m scripts.seed_users
+```
+
+This creates missing `admin` and `viewer` accounts. Re-running it skips
+existing accounts; it does **not** change their passwords or roles. If the
+signing key is absent or left as the template placeholder, the backend
+generates an ephemeral key and tokens become invalid after a restart.
+
+### Optional demo inventory and alerts
+
+The application can run with an empty inventory. To add the sample data:
+
+```bash
+python scripts/seed_devices.py
 python scripts/seed_demo_alerts.py
 ```
 
-The four alerts use stable IDs and `[DEMO-HO7]` message markers; repeated runs
-skip existing demo alerts. To remove only these demo alerts:
+The device script adds up to 15 demo devices and skips existing matches. The
+alert script requires the demo devices and adds four marked alerts. Both
+scripts skip existing demo records; back up an existing `netpulse.db` before
+seeding. To remove only the marked demo alerts, run
+`python scripts/seed_demo_alerts.py --cleanup`.
+
+## Run and use the integrated application
+
+Open two terminals. In **terminal 1**, from the project root:
 
 ```bash
-python scripts/seed_demo_alerts.py --cleanup
+source .venv/bin/activate
+python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8001
 ```
 
-Open `http://127.0.0.1:8000/docs` to inspect `GET /analytics/devices`, and
-`http://localhost:5173/` to verify device distribution, repeated alerts, and the
-latest-alert list. SQLite's `PRAGMA integrity_check` can confirm database
-integrity after seeding or cleanup.
+In **terminal 2**, from the project root:
 
-## Future Enhancements
+```bash
+cd frontend
+npm run dev -- --host 127.0.0.1 --port 5173
+```
 
-- Database persistence (PostgreSQL, MongoDB)
-- Alert severity levels
-- Recurring offline status tracking
-- Device recovery alerts (offline → online)
-- Webhook notifications
-- Device grouping and hierarchies
-- Performance metrics and dashboards
-- Real network probing with ICMP/TCP
-- Scheduled probe intervals
-- Performance monitoring and profiling
+Open the dashboard at <http://localhost:5173/>. Sign in as `admin` or `viewer`
+using the corresponding password configured in `.env`. The token is held in
+memory only, so refreshing the browser requires signing in again. Admins can
+add devices and change status; viewers have read-only access. An alert is
+recorded when a device changes from online to offline.
+
+FastAPI's interactive documentation is at <http://127.0.0.1:8001/docs>. Log in
+using `POST /auth/login` and use the returned bearer token to authorize
+protected requests in Swagger.
+
+| API route | Access | Purpose |
+| --- | --- | --- |
+| `GET /health`, `POST /auth/login` | Public | Health check and sign-in |
+| `GET /auth/me` | Admin or viewer | Current user profile |
+| `GET /devices`, `/devices/summary`, `/devices/{device_id}`, `/devices/{device_id}/probe` | Admin or viewer | Inventory, summaries, and simulated probe |
+| `GET /alerts`, `GET /analytics/devices` | Admin or viewer | Alerts and device/alert analytics |
+| `POST /devices`, `PATCH /devices/{device_id}/status` | Admin only | Register a device or update its status |
+
+`GET /devices` supports `search`, `status`, `device_type`, `limit`, and
+`offset` query parameters. The dashboard displays fleet counts, inventory
+filters, device-type distribution, repeated-alert devices, and latest alerts.
+
+The application is intended for local learning: HTTPS, production secret
+management, MFA, token revocation, password reset, and production rate limiting
+are not provided. See [SECURITY_ASSESSMENT.md](./SECURITY_ASSESSMENT.md).
+
+## Independent Capstone 8
+
+From the project root, set up and run the standalone Django application in a
+separate environment:
+
+```bash
+cd Capstone8
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python manage.py migrate
+python manage.py seed_devices
+python manage.py createsuperuser
+python manage.py runserver 127.0.0.1:8085
+```
+
+Create the Django administrator interactively; do not put credentials in
+source files. Visit <http://127.0.0.1:8085/> for the dashboard,
+<http://127.0.0.1:8085/devices/> for inventory, and
+<http://127.0.0.1:8085/admin/> for Admin. For details and Windows setup, see
+[Capstone8/README.md](./Capstone8/README.md).
+
+## Testing
+
+From the project root with the integrated Python environment active:
+
+```bash
+python -m pytest -q
+```
+
+To type-check and build the React frontend:
+
+```bash
+cd frontend
+npm run build
+```
+
+To check and test the independent Django application, activate its own virtual
+environment and run:
+
+```bash
+cd Capstone8
+source .venv/bin/activate
+python manage.py check
+python manage.py test
+```

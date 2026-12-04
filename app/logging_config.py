@@ -55,15 +55,18 @@ class RedactionProcessor:
     
     SENSITIVE_KEYS = {
         "password",
+        "hashed_password",
         "token",
         "api_key",
         "authorization",
         "secret",
+        "cookie",
     }
     
     def __call__(self, logger, name, event_dict):
         """Redact sensitive field values."""
         for key in list(event_dict.keys()):
-            if key.lower() in self.SENSITIVE_KEYS:
+            normalized_key = key.lower()
+            if any(sensitive_key in normalized_key for sensitive_key in self.SENSITIVE_KEYS):
                 event_dict[key] = "***"
         return event_dict

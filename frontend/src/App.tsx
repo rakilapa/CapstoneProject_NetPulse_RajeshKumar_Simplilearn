@@ -1,61 +1,9 @@
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 
-type Device = {
-  device_id: string;
-  name?: string;
-  device_type: string;
-  ipv4_address: string;
-  status: string;
-};
-
-type DeviceRegistration = {
-  device_id: string;
-  name?: string;
-  device_type: "router" | "switch" | "server";
-  ipv4_address: string;
-};
-
-type DeviceFilters = {
-  search: string;
-  status: string;
-  device_type: string;
-};
-
-type DeviceAnalytics = {
-  summary: {
-    total_devices: number;
-    online_devices: number;
-    offline_devices: number;
-    total_alerts: number;
-    repeated_alert_device_count: number;
-  };
-  devices_by_type: {
-    device_type: string;
-    total_devices: number;
-    online_count: number;
-    offline_count: number;
-  }[];
-  alert_counts_by_device: {
-    device_id: string;
-    device_name: string;
-    alert_count: number;
-    latest_alert_at: string | null;
-  }[];
-  repeated_alert_devices: {
-    device_id: string;
-    device_name: string;
-    alert_count: number;
-    latest_alert_at: string | null;
-  }[];
-  latest_alerts: {
-    id: string;
-    device_id: string;
-    device_name: string;
-    alert_type: string;
-    message: string;
-    timestamp: string;
-  }[];
-};
+import { useAuth, AuthProvider } from "./AuthContext";
+import { apiFetch, ApiError, requireSuccess } from "./api";
+import LoginPage from "./LoginPage";
+import type { AuthUser, Device, DeviceAnalytics, DeviceFilters, DeviceRegistration } from "./types";
 
 function isDevice(value: unknown): value is Device {
   if (typeof value !== "object" || value === null) return false;
@@ -77,41 +25,18 @@ function isValidIPv4Address(value: string): boolean {
   );
 }
 
-async function getErrorMessage(response: Response): Promise<string> {
-  try {
-    const body: unknown = await response.json();
-    if (typeof body === "object" && body !== null && "detail" in body) {
-      const detail = body.detail;
-      if (typeof detail === "string") return detail;
-      if (Array.isArray(detail)) {
-        return detail
-          .map((issue: unknown) => {
-            if (typeof issue === "object" && issue !== null && "msg" in issue) {
-              return String(issue.msg);
-            }
-            return "";
-          })
-          .filter(Boolean)
-          .join("; ");
-      }
-    }
-  } catch {
-    // Keep an HTTP-specific message when the response body isn't JSON.
-  }
-  return `Request failed (HTTP ${response.status}).`;
-}
-
 async function fetchDevices(
   filters: DeviceFilters | null,
   signal: AbortSignal,
+  token: string,
 ): Promise<Device[]> {
   const params = new URLSearchParams();
   if (filters?.search) params.set("search", filters.search);
   if (filters?.status) params.set("status", filters.status);
   if (filters?.device_type) params.set("device_type", filters.device_type);
   const query = params.size > 0 ? `?${params.toString()}` : "";
-  const response = await fetch(`/devices${query}`, { signal });
-  if (!response.ok) throw new Error(await getErrorMessage(response));
+  const response = await apiFetch(`/devices${query}`, { signal }, token);
+  await requireSuccess(response);
 
   const payload: unknown = await response.json();
   if (!Array.isArray(payload) || !payload.every(isDevice)) {
@@ -172,9 +97,9 @@ function isDeviceAnalytics(value: unknown): value is DeviceAnalytics {
   );
 }
 
-async function fetchDeviceAnalytics(signal: AbortSignal): Promise<DeviceAnalytics> {
-  const response = await fetch("/analytics/devices", { signal });
-  if (!response.ok) throw new Error(await getErrorMessage(response));
+async function fetchDeviceAnalytics(signal: AbortSignal, token: string): Promise<DeviceAnalytics> {
+  const response = await apiFetch("/analytics/devices", { signal }, token);
+  await requireSuccess(response);
   const payload: unknown = await response.json();
   if (!isDeviceAnalytics(payload)) {
     throw new Error("The device analytics API returned an invalid response.");
@@ -183,6 +108,28 @@ async function fetchDeviceAnalytics(signal: AbortSignal): Promise<DeviceAnalytic
 }
 
 function App() {
+  return (
+    <AuthProvider>
+      <AuthenticatedApp />
+    </AuthProvider>
+  );
+}
+
+function AuthenticatedApp() {
+  const { token, user, logout } = useAuth();
+  if (!token || !user) return <LoginPage />;
+  return <Dashboard token={token} user={user} onLogout={logout} />;
+}
+
+function Dashboard({
+  token,
+  user,
+  onLogout,
+}: {
+  token: string;
+  user: AuthUser;
+  onLogout: () => void;
+}) {
   const [inventory, setInventory] = useState<Device[]>([]);
   const [devices, setDevices] = useState<Device[]>([]);
   const [analytics, setAnalytics] = useState<DeviceAnalytics | null>(null);
@@ -195,11 +142,21 @@ function App() {
   const [refreshKey, setRefreshKey] = useState(0);
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [successMessage, setSuccessMessage] = useState("");
+  const [updatingDeviceIds, setUpdatingDeviceIds] = useState<Set<string>>(new Set());
+  const [actionError, setActionError] = useState<string | null>(null);
+  const statusRequestControllers = useRef(new Map<string, AbortController>());
 
   useEffect(() => {
     const timeout = window.setTimeout(() => setDebouncedSearch(search.trim()), 250);
     return () => window.clearTimeout(timeout);
   }, [search]);
+
+  useEffect(
+    () => () => {
+      statusRequestControllers.current.forEach((controller) => controller.abort());
+    },
+    [],
+  );
 
   useEffect(() => {
     const controller = new AbortController();
@@ -214,15 +171,19 @@ function App() {
       setError(null);
       try {
         const [allDevices, filteredDevices, deviceAnalytics] = await Promise.all([
-          fetchDevices(null, controller.signal),
-          fetchDevices(filters, controller.signal),
-          fetchDeviceAnalytics(controller.signal),
+          fetchDevices(null, controller.signal, token),
+          fetchDevices(filters, controller.signal, token),
+          fetchDeviceAnalytics(controller.signal, token),
         ]);
         setInventory(allDevices);
         setDevices(filteredDevices);
         setAnalytics(deviceAnalytics);
       } catch (loadError) {
         if (loadError instanceof Error && loadError.name === "AbortError") return;
+        if (loadError instanceof ApiError && loadError.status === 401) {
+          onLogout();
+          return;
+        }
         setError(
           loadError instanceof Error
             ? loadError.message
@@ -235,7 +196,7 @@ function App() {
 
     void loadDevices();
     return () => controller.abort();
-  }, [debouncedSearch, statusFilter, deviceTypeFilter, refreshKey]);
+  }, [debouncedSearch, statusFilter, deviceTypeFilter, refreshKey, token, onLogout]);
 
   const onlineCount = inventory.filter((device) => device.status === "online").length;
   const offlineCount = inventory.filter((device) => device.status === "offline").length;
@@ -254,6 +215,50 @@ function App() {
     window.setTimeout(() => setSuccessMessage(""), 5000);
   }
 
+  async function handleStatusChange(device: Device) {
+    const newStatus = device.status === "online" ? "offline" : "online";
+    setActionError(null);
+    setUpdatingDeviceIds((current) => new Set(current).add(device.device_id));
+    const controller = new AbortController();
+    statusRequestControllers.current.set(device.device_id, controller);
+    try {
+      const response = await apiFetch(
+        `/devices/${encodeURIComponent(device.device_id)}/status`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ status: newStatus }),
+          signal: controller.signal,
+        },
+        token,
+      );
+      await requireSuccess(response);
+      setRefreshKey((key) => key + 1);
+      setSuccessMessage(`${device.name || device.device_id} is now ${newStatus}.`);
+      window.setTimeout(() => setSuccessMessage(""), 5000);
+    } catch (statusError) {
+      if (statusError instanceof Error && statusError.name === "AbortError") return;
+      if (statusError instanceof ApiError && statusError.status === 401) {
+        onLogout();
+        return;
+      }
+      setActionError(
+        statusError instanceof Error
+          ? statusError.message
+          : "Unable to update device status. Please try again.",
+      );
+    } finally {
+      statusRequestControllers.current.delete(device.device_id);
+      if (!controller.signal.aborted) {
+        setUpdatingDeviceIds((current) => {
+          const next = new Set(current);
+          next.delete(device.device_id);
+          return next;
+        });
+      }
+    }
+  }
+
   return (
     <main className="dashboard">
       <header className="page-header">
@@ -265,14 +270,23 @@ function App() {
             <p className="subtitle">Live overview of your network devices</p>
           </div>
         </div>
-        <button className="primary-button add-device-button" onClick={() => setIsFormOpen(true)}>
-          <span aria-hidden="true">＋</span> Add Device
-        </button>
+        <div className="account-controls">
+          <span className="account-badge">
+            {user.username} <span className="role-label">{user.role}</span>
+          </span>
+          {user.role === "admin" && (
+            <button className="primary-button add-device-button" onClick={() => setIsFormOpen(true)}>
+              <span aria-hidden="true">＋</span> Add Device
+            </button>
+          )}
+          <button className="secondary-button logout-button" onClick={onLogout}>Log out</button>
+        </div>
       </header>
 
       {successMessage && (
         <p className="success-message" role="status">{successMessage}</p>
       )}
+      {actionError && <p className="state-message error-message" role="alert">{actionError}</p>}
       {loading && <p className="state-message" role="status">Loading devices…</p>}
       {error && <p className="state-message error-message" role="alert">{error}</p>}
 
@@ -368,11 +382,23 @@ function App() {
                         <td>{device.name || device.device_id}</td>
                         <td className="device-type">{device.device_type}</td>
                         <td className="device-ip">{device.ipv4_address}</td>
-                        <td>
+                        <td className="status-cell">
                           <span className={`status-badge ${device.status}`}>
                             <span className="status-dot" aria-hidden="true" />
                             {device.status}
                           </span>
+                          {user.role === "admin" && (
+                            <button
+                              className="status-action"
+                              type="button"
+                              disabled={updatingDeviceIds.has(device.device_id)}
+                              onClick={() => void handleStatusChange(device)}
+                            >
+                              {updatingDeviceIds.has(device.device_id)
+                                ? "Saving…"
+                                : `Set ${device.status === "online" ? "offline" : "online"}`}
+                            </button>
+                          )}
                         </td>
                       </tr>
                     ))}
@@ -386,8 +412,10 @@ function App() {
 
       {isFormOpen && (
         <DeviceRegistrationForm
+          token={token}
           onClose={() => setIsFormOpen(false)}
           onSuccess={handleRegistrationSuccess}
+          onUnauthorized={onLogout}
         />
       )}
     </main>
@@ -395,11 +423,15 @@ function App() {
 }
 
 function DeviceRegistrationForm({
+  token,
   onClose,
   onSuccess,
+  onUnauthorized,
 }: {
+  token: string;
   onClose: () => void;
   onSuccess: (device: Device) => void;
+  onUnauthorized: () => void;
 }) {
   const [deviceId, setDeviceId] = useState("");
   const [name, setName] = useState("");
@@ -407,6 +439,9 @@ function DeviceRegistrationForm({
   const [ipAddress, setIpAddress] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+  const requestController = useRef<AbortController | null>(null);
+
+  useEffect(() => () => requestController.current?.abort(), []);
 
   async function submitRegistration(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -429,13 +464,20 @@ function DeviceRegistrationForm({
     };
 
     setSubmitting(true);
+    const controller = new AbortController();
+    requestController.current = controller;
     try {
-      const response = await fetch("/devices", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(registration),
-      });
-      if (!response.ok) throw new Error(await getErrorMessage(response));
+      const response = await apiFetch(
+        "/devices",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(registration),
+          signal: controller.signal,
+        },
+        token,
+      );
+      await requireSuccess(response);
 
       const payload: unknown = await response.json();
       if (!isDevice(payload)) {
@@ -443,13 +485,18 @@ function DeviceRegistrationForm({
       }
       onSuccess(payload);
     } catch (registrationError) {
+      if (registrationError instanceof Error && registrationError.name === "AbortError") return;
+      if (registrationError instanceof ApiError && registrationError.status === 401) {
+        onUnauthorized();
+        return;
+      }
       setError(
         registrationError instanceof Error
           ? registrationError.message
           : "Unable to register device. Please try again.",
       );
     } finally {
-      setSubmitting(false);
+      if (!controller.signal.aborted) setSubmitting(false);
     }
   }
 

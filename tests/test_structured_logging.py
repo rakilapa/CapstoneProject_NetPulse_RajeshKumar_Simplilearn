@@ -209,6 +209,8 @@ class TestRedaction:
             "device_id": "RTR-TEST",
             "password": "DEMO-DO-NOT-USE",
             "token": "SECRET-TOKEN",
+            "hashed_password": "$argon2id$secret-hash",
+            "access_token": "SECRET-ACCESS-TOKEN",
             "normal_field": "should_remain"
         }
         
@@ -218,6 +220,8 @@ class TestRedaction:
         # Sensitive fields should be masked
         assert result["password"] == "***"
         assert result["token"] == "***"
+        assert result["hashed_password"] == "***"
+        assert result["access_token"] == "***"
         
         # Normal fields should remain
         assert result["device_id"] == "RTR-TEST"
