@@ -1,0 +1,109 @@
+================================================================================
+CAPSTONE 5 REVERSION LOG
+================================================================================
+
+Date: December 4, 2024
+Commit: 41cea0e "Revert Capstone 5 changes - restore to Capstone 4 baseline"
+
+================================================================================
+OBJECTIVE
+================================================================================
+
+Restore NetPulse project to Capstone 4 baseline state to implement Capstone 5
+from scratch in a virtual machine environment with React, Vite, and npm.
+
+================================================================================
+ACTIONS PERFORMED
+================================================================================
+
+1. DELETED CAPSTONE 5 FILES:
+   - frontend/ (entire directory - vanilla HTML/CSS/JS dashboard)
+   - CAPSTONE_5_SUMMARY.md (documentation)
+   - CAPSTONE_5_QUICKSTART.md (documentation)
+   - netpulse.db (temporary database file)
+
+2. REVERTED MODIFIED FILES TO CAPSTONE 4 STATE:
+   - app/database.py (removed 'name' column)
+   - app/models.py (removed 'name' field from Device and DeviceRegister)
+   - app/routes.py (reverted GET /devices to simple version)
+   - app/sql_repository.py (removed get_devices_filtered method)
+   - app/service.py (removed name parameter passing)
+   - tests/test_sqlite_persistence.py (removed 'name' from fixtures)
+   - tests/test_structured_logging.py (removed 'name' from payloads)
+
+3. PRESERVED FOR CAPSTONE 5:
+   - scripts/seed_devices.py (utility for future use)
+   - All Capstone 1-4 functionality
+   - Complete git history (for reference)
+
+================================================================================
+VERIFICATION RESULTS
+================================================================================
+
+✓ All 26 tests passing (100% success rate)
+✓ Git status: Clean working tree
+✓ No uncommitted changes
+✓ No Capstone 5 artifacts remaining
+✓ Capstone 4 features fully functional
+✓ Database schema reverted correctly
+✓ API endpoints simplified to Capstone 4 state
+
+================================================================================
+GIT INFORMATION
+================================================================================
+
+Last Commit: 41cea0e (Revert Capstone 5 changes - restore to Capstone 4 baseline)
+Previous Commits:
+  2a77638 Add Capstone 5 Quick Start Guide
+  086d9e5 Capstone 5: Enhanced GET /devices with filtering/pagination...
+  f64869f Capstone 4: Structured Logging & Request Tracing
+
+Restoration Source: Commit f64869f (Capstone 4 baseline)
+
+================================================================================
+PROJECT STATUS
+================================================================================
+
+Capstone 1: ✓ Complete (Protocol, Models, Architecture)
+Capstone 2: ✓ Complete (Backend Fundamentals)
+Capstone 3: ✓ Complete (Database Integration)
+Capstone 4: ✓ Complete (Structured Logging & Request Tracing)
+Capstone 5: Ready to start (from Capstone 4 baseline)
+
+================================================================================
+NEXT STEPS FOR CAPSTONE 5 IN VM
+================================================================================
+
+1. Push to GitHub:
+   git remote add origin <your-github-url>
+   git push -u origin main
+
+2. Clone into VM:
+   git clone <your-github-url>
+
+3. Verify backend in VM:
+   cd <project-directory>
+   python3 -m pytest tests/ -q
+   python3 -m uvicorn app.main:app --reload
+
+4. Install Node.js dependencies:
+   npm install
+   npm install -D vite @vitejs/plugin-react
+
+5. Begin Capstone 5 implementation:
+   - Follow provided instruction file
+   - Create React frontend with Vite
+   - Enhance backend as specified
+   - Implement all required features
+
+================================================================================
+NOTES
+================================================================================
+
+- scripts/seed_devices.py retained because it's a utility that can be reused
+  or refactored for the React implementation
+- Reversion was performed by extracting files from Capstone 4 commit (f64869f)
+- All test fixtures verified to work with reverted code
+- No data loss occurred; all previous work preserved via git history
+
+================================================================================
