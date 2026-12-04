@@ -173,6 +173,32 @@ The application is intended for local learning: HTTPS, production secret
 management, MFA, token revocation, password reset, and production rate limiting
 are not provided. See [SECURITY_ASSESSMENT.md](./SECURITY_ASSESSMENT.md).
 
+## Application Screenshots
+
+### Sign in
+
+Authenticate to access the NetPulse dashboard.
+
+![NetPulse sign-in screen](./netpulse-login.png)
+
+### Dashboard and analytics
+
+View fleet status, device analytics, and recent alerts.
+
+![NetPulse administrator dashboard](./netpulse-admin-dashboard.png)
+
+### Device inventory
+
+Search and filter the inventory to find devices and view their status.
+
+![NetPulse filtered device inventory](./netpulse-device-inventory.png)
+
+### Add a device
+
+Administrators can register a device using the device management form.
+
+![NetPulse add device form](./netpulse-add-device.png)
+
 ## Independent Capstone 8
 
 From the project root, set up and run the standalone Django application in a
