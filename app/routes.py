@@ -1,5 +1,6 @@
 """Routes for NetPulse API - Using dependency injection for database session."""
 
+import structlog
 from fastapi import APIRouter, HTTPException, status, Depends
 from sqlalchemy.orm import Session
 from app.models import DeviceRegister, DeviceStatusUpdate, Device, Alert, DeviceSummary, ProbeResult
@@ -8,6 +9,7 @@ from app.sql_repository import SQLAlchemyDeviceRepository
 from app.database import get_db
 
 router = APIRouter()
+logger = structlog.get_logger(__name__)
 
 
 def get_service(db: Session = Depends(get_db)) -> DeviceService:
@@ -37,7 +39,9 @@ async def register_device(device_register: DeviceRegister, db: Session = Depends
         service.record_alert(device_id, "offline", f"Device {device_id} changed status from online to offline")
     
     service = DeviceService(repository, on_offline_alert=on_offline_alert)
+    logger.info("device_registration_requested", device_id=device_register.device_id)
     device = service.register_device(device_register)
+    logger.info("device_registered", device_id=device.device_id)
     return device
 
 
@@ -66,6 +70,7 @@ async def get_device(device_id: str, db: Session = Depends(get_db)):
     service = DeviceService(repository)
     device = service.get_device(device_id)
     if device is None:
+        logger.warning("device_not_found", device_id=device_id)
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Device not found")
     return device
 
@@ -88,10 +93,12 @@ async def update_device_status(device_id: str, status_update: DeviceStatusUpdate
     repository = SQLAlchemyDeviceRepository(db)
     
     def on_offline_alert(device_id: str):
+        logger.info("offline_alert_created", device_id=device_id)
         service.record_alert(device_id, "offline", f"Device {device_id} changed status from online to offline")
     
     service = DeviceService(repository, on_offline_alert=on_offline_alert)
     device = service.update_device_status(device_id, status_update)
+    logger.info("device_status_changed", device_id=device.device_id, new_status=device.status)
     return device
 
 
