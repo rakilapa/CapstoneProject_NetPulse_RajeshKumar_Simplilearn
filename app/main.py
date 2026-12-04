@@ -1,25 +1,18 @@
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.exceptions import RequestValidationError
-from app.repository import InMemoryDeviceRepository
-from app.service import DeviceService
+from app.database import init_db
 from app import routes
 
 app = FastAPI(title="NetPulse", description="Network Monitoring Architecture")
 
-# Initialize repository and service
-repository = InMemoryDeviceRepository()
-service = None
 
+# Initialize database on startup
+@app.on_event("startup")
+def startup_event():
+    """Initialize database tables on application startup."""
+    init_db()
 
-def on_offline_alert(device_id: str):
-    """Callback function when a device goes offline."""
-    if service:
-        service.record_alert(device_id, "offline", f"Device {device_id} changed status from online to offline")
-
-
-service = DeviceService(repository, on_offline_alert=on_offline_alert)
-routes.set_service(service)
 
 # Include routes
 app.include_router(routes.router)

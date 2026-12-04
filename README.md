@@ -10,14 +10,20 @@ A modular FastAPI application for registering network devices (routers, switches
 │   ├── main.py                  # FastAPI application entry point
 │   ├── models.py                # Pydantic models for validation
 │   ├── repository.py            # In-memory data storage layer with Protocol
+│   ├── database.py              # SQLAlchemy ORM models and database setup (Hands-on 3)
+│   ├── sql_repository.py        # SQLite repository implementation (Hands-on 3)
 │   ├── service.py               # Business logic and rules
 │   └── routes.py                # REST API endpoints
 ├── examples/
 │   ├── __init__.py              # Package initialization
-│   └── async_probe_demo.py       # Async probing demo (sequential vs concurrent)
+│   ├── async_probe_demo.py       # Async probing demo (sequential vs concurrent)
+│   └── sqlite_crud_demo.py       # SQLite CRUD demonstration (Hands-on 3)
+├── tests/
+│   ├── test_sqlite_persistence.py # Database persistence tests (Hands-on 3)
 ├── test_service.py              # Unit tests for service layer (19 tests)
 ├── requirements.txt             # Python dependencies
 ├── pytest.ini                   # Pytest configuration
+├── .gitignore                   # Git ignore rules
 └── README.md                    # This file
 ```
 
@@ -205,16 +211,39 @@ OpenAPI Schema: `http://127.0.0.1:8000/openapi.json`
 ### Running Tests
 
 ```bash
+# Run all tests (service tests + SQLite persistence tests)
+python -m pytest -v
+
+# Run only service tests (Hands-on 1-2)
 python -m pytest test_service.py -v
+
+# Run only SQLite persistence tests (Hands-on 3)
+python -m pytest tests/test_sqlite_persistence.py -v
+
+# Run with quiet output
+python -m pytest -q
 ```
 
-All 19 tests should pass, covering:
+**Important**: Tests use isolated in-memory SQLite databases and do NOT modify the production `netpulse.db` file.
+
+Test Coverage:
+
+**Original Tests (19)**:
 - Device registration (3 tests)
 - Status updates (2 tests)
 - Offline alerts (3 tests)
 - List operations (2 tests)
 - Device summary (3 tests: empty, with devices, sorted types)
 - Device probing (5 tests: online, offline, nonexistent, no-status-change, concurrent)
+
+**SQLite Persistence Tests (16) - Hands-on 3**:
+- CRUD operations (5 tests: create, read, update, delete, list)
+- Alert creation and persistence (2 tests)
+- Transaction atomicity (4 tests: atomic update, duplicate prevention, transition logic)
+- Persistence across queries (2 tests)
+- Error handling (3 tests)
+
+**Total**: 35 tests covering both in-memory and database backends
 
 ### Running Async Probe Demo
 
@@ -234,29 +263,110 @@ Concurrent total time: 0.45s
 Speedup: 1.4x faster with concurrent probing
 ```
 
+### Running SQLite CRUD Demo (Hands-on 3)
+
+```bash
+python -m examples.sqlite_crud_demo
+```
+
+Demonstrates SQLite database operations:
+- **CREATE**: Register devices that persist in database
+- **READ**: Query existing devices from SQLite
+- **UPDATE**: Change status (triggers alerts atomically)
+- **DELETE**: Clean up data while maintaining data integrity
+- **TRANSACTION**: Device status and alert creation are atomic
+
+Example output shows:
+- Creating demo devices in production database
+- Verifying data persists after operations
+- Demonstrating alert creation on status transitions
+- Atomic transaction behavior
+- Proper cleanup of test data
+
 ## In-Memory Data Storage
 
-The application uses in-memory storage with Python dictionaries and lists:
+**Hands-on 1-2**: The application initially used in-memory storage with Python dictionaries and lists:
 
 - **Devices**: Stored in `InMemoryDeviceRepository.devices` (dict)
 - **Alerts**: Stored in `InMemoryDeviceRepository.alerts` (list)
 
-**Important**: Data is cleared when the application restarts. For production use, replace the repository with a database implementation. The in-memory data also resets when the application is restarted between test runs or separate server instances.
+**Important**: Data was cleared when the application restarted.
+
+## SQLite Database Integration (Hands-on 3)
+
+**Hands-on 3** replaced in-memory storage with persistent SQLite database:
+
+### Database Persistence
+
+- **Database File**: `netpulse.db` (SQLite file at project root)
+- **Tables**: 
+  - `devices`: Stores device information (device_id, device_type, ipv4_address, status)
+  - `alerts`: Stores alert history (id, device_id, alert_type, message, timestamp)
+- **Data Persistence**: Data persists across application restarts
+- **Atomic Transactions**: Device status updates and alert creation are atomic
+
+### Implementation Details
+
+1. **ORM Models** (`app/database.py`):
+   - `DeviceORM`: SQLAlchemy model mapping to devices table
+   - `AlertORM`: SQLAlchemy model mapping to alerts table
+   - Separate from Pydantic models to keep domain logic pure
+
+2. **Repository Implementation** (`app/sql_repository.py`):
+   - `SQLAlchemyDeviceRepository` implements the `DeviceRepository` Protocol
+   - Converts between ORM models (database) and Pydantic models (API)
+   - Handles duplicate prevention and proper error handling
+
+3. **Dependency Injection**:
+   - FastAPI `Depends(get_db)` provides database session per request
+   - Session is automatically closed after endpoint completes
+   - SQLAlchemy 2.x modern patterns with sync/async compatibility
+
+### ASGI Runtime Concepts
+
+- **ASGI**: Asynchronous Server Gateway Interface enables async FastAPI endpoints
+- **SQLAlchemy Sync Mode**: Uses `create_engine(..., check_same_thread=False)` for SQLite compatibility
+- **Session Management**: SQLAlchemy sessions are lightweight and scoped per-request
+- **Connection Pooling**: Built-in connection pooling manages database connections efficiently
+
+### Git Ignore
+
+The `.gitignore` file includes:
+- `netpulse.db` and `netpulse.db-journal` (SQLite database files should NOT be committed)
+- Each developer/environment maintains its own database
+- Production deployment handles database initialization separately
 
 ## Migration Path to Database
 
-The repository pattern enables easy database integration:
+**Hands-on 1-2** used the repository pattern for in-memory storage. **Hands-on 3** replaced it with SQLite:
 
-1. Create a new `DatabaseDeviceRepository` class implementing the `DeviceRepository` Protocol
-2. Replace the repository initialization in `app/main.py`
-3. All service and route logic remains unchanged (duck typing)
+The original architecture enables easy database integration via Protocol-based abstraction:
 
-Example:
+1. **Interface Contract** (`DeviceRepository` Protocol):
+   - `add_device(device: Device) -> Device`
+   - `get_device(device_id: str) -> Optional[Device]`
+   - `update_device_status(device_id: str, status: str) -> Device`
+   - `get_all_devices() -> list`
+   - `add_alert(alert: Alert) -> Alert`
+   - `get_all_alerts() -> list`
+
+2. **Implementations** (Duck Typing - no inheritance needed):
+   - `InMemoryDeviceRepository`: Python dict/list storage (Hands-on 1-2)
+   - `SQLAlchemyDeviceRepository`: SQLite + SQLAlchemy (Hands-on 3)
+
+3. **Swapping Backends**: All service and route logic remains unchanged
+
+Example in `app/main.py`:
 ```python
-# In app/main.py
-# repository = InMemoryDeviceRepository()  # Remove
-repository = PostgreSQLRepository()  # Add (implements DeviceRepository Protocol)
+# Hands-on 1-2:
+# repository = InMemoryDeviceRepository()
+
+# Hands-on 3:
+# repository = SQLAlchemyDeviceRepository(session)
+# (Injected via FastAPI Depends instead of initialization)
 ```
+
+Future databases (PostgreSQL, MongoDB) only require implementing the Protocol—no changes to service or routes.
 
 ## Walkthrough Scenario
 
